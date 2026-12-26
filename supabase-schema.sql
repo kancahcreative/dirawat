@@ -113,6 +113,13 @@ create table if not exists public.nakes_pin_grants (
 );
 
 create index if not exists patient_care_team_professional_idx on public.patient_care_team(professional_id, active);
+-- Aturan penugasan 1:1: setiap pasien maksimal memiliki satu nakes aktif,
+-- dan setiap nakes maksimal menangani satu pasien aktif.
+-- Jika migrasi dijalankan pada database lama, rapikan duplikasi aktif terlebih dahulu.
+create unique index if not exists patient_care_team_one_active_nakes_per_patient
+  on public.patient_care_team(patient_id) where active = true;
+create unique index if not exists patient_care_team_one_active_patient_per_nakes
+  on public.patient_care_team(professional_id) where active = true;
 create index if not exists patient_links_viewer_idx on public.patient_links(viewer_id, status);
 create index if not exists daily_entries_patient_date_idx on public.daily_entries(patient_id, entry_date desc);
 create index if not exists visit_records_patient_date_idx on public.visit_records(patient_id, visit_date);
