@@ -181,3 +181,9 @@ Pembaruan ini memperluas dashboard tenaga kesehatan menjadi 14 modul kerja dan m
 ### Pemeriksaan sebelum produksi
 
 Paket ini telah diperiksa secara statis untuk sintaks JavaScript dan struktur HTML. Koneksi Supabase, kebijakan RLS, fungsi RPC, dan migrasi SQL tetap perlu diuji pada project Supabase tujuan karena pengujian langsung memerlukan kredensial serta data staging milik pemilik project.
+
+## Perbaikan login pertama (28 Desember 2026)
+
+- Semua koleksi dashboard Nakes (`profiles`, `entries`, `visits`, `followups`, tinjauan, audit, dan relasi lainnya) diinisialisasi sebagai array sebelum halaman pertama dirender.
+- Status loading disiapkan sebelum pembuka aplikasi melakukan render sinkron, sehingga halaman tidak mencoba menjalankan `.filter()` pada data yang belum dimuat.
+- Perbaikan ini hanya pada frontend JavaScript dan **tidak memerlukan migrasi SQL tambahan**.

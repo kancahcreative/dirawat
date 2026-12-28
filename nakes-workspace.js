@@ -10,6 +10,20 @@ var sxPages = [
 var sxHistory = { patientId: '', metric: 'count', days: 30 };
 var sxSecurityStatus = null;
 
+// The base application may render once before the first Supabase request has
+// completed. Keep every collection used by this workspace an array at all times.
+function sxEnsureAdminCollections() {
+  const collectionNames = [
+    'profiles','invitations','visits','entries','supportNotes','communicationCards',
+    'careTeam','links','followups','attentionReviews','cardReviews','auditLogs'
+  ];
+  collectionNames.forEach(name => {
+    if (!Array.isArray(sgAdminData[name])) sgAdminData[name] = [];
+  });
+  return sgAdminData;
+}
+sxEnsureAdminCollections();
+
 function sxReview(entryId) { return (sgAdminData.attentionReviews || []).find(x => x.daily_entry_id === entryId); }
 function sxCardReview(cardId) { return (sgAdminData.cardReviews || []).find(x => x.communication_card_id === cardId); }
 function sxFollowupStatus(status) {
@@ -54,6 +68,7 @@ function sxSafeFilePart(text) { return String(text||'siginjal').toLowerCase().re
 /* Load all real service data. The additional relations are installed by the
    additive SQL section at the end of supabase-schema.sql. */
 loadAdminData = async function(showToast = false) {
+  sxEnsureAdminCollections();
   if (!sgIsStaffUser() || !cloudEnabled || !cloudReady) return;
   sgAdminData.loading = true; sgAdminData.error = '';
   try {
@@ -113,6 +128,7 @@ go = function(page) {
 };
 renderPage = function() {
   if (!sgIsStaffUser()) return sgBaseRenderPage();
+  sxEnsureAdminCollections();
   const routes = {
     'admin-dashboard':sxRenderDashboard,
     'admin-patients':renderAdminPatients,
@@ -493,6 +509,14 @@ openAdminPatientDetails = function(id) {
 /* Keep the expanded data modules refreshed after login and after every write. */
 const sxBaseOpenApp = openApp;
 openApp = function(role='patient',user) {
+  const isStaffOpening = ['admin','nakes'].includes(cloudProfile?.role) || ['admin','nakes'].includes(role);
+  if (isStaffOpening) {
+    sxEnsureAdminCollections();
+    if (cloudEnabled && cloudReady) {
+      sgAdminData.loading = true;
+      sgAdminData.error = '';
+    }
+  }
   sxBaseOpenApp(role,user);
   if(sgIsStaffUser()) { sxLoadSecurityStatus().then(()=>{ if(currentPage==='admin-profile')renderPage(); }); }
 };

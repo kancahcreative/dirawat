@@ -24,7 +24,10 @@ Object.assign(pageMeta, {
 var sgAdminData = {
   loaded: false, loading: false, error: '',
   profiles: [], invitations: [], visits: [], entries: [],
-  supportNotes: [], communicationCards: [], careTeam: [], links: []
+  supportNotes: [], communicationCards: [], careTeam: [], links: [],
+  // Collections added by the extended Nakes workspace must exist before the
+  // first render, which can happen synchronously while Supabase is loading.
+  followups: [], attentionReviews: [], cardReviews: [], auditLogs: []
 };
 function sgIsStaffUser() { return ['admin', 'nakes'].includes(cloudProfile?.role); }
 function sgIsAdminUser() { return cloudProfile?.role === 'admin'; }
