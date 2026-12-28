@@ -570,3 +570,260 @@ create policy visits_update_nakes on public.visit_records for update to authenti
 drop policy if exists visits_delete_nakes on public.visit_records;
 create policy visits_delete_nakes on public.visit_records for delete to authenticated
   using (public.has_valid_nakes_pin() and public.can_view_patient(patient_id) and (public.is_assigned_nakes(patient_id) or public.is_app_nakes() or public.is_app_admin()));
+
+-- ============================================================
+-- PUSAT NAKES LENGKAP — modul tindak lanjut, tinjauan, audit, dan keamanan
+-- Bagian ini bersifat additive dan aman dijalankan ulang.
+-- ============================================================
+
+create table if not exists public.care_followups (
+  id uuid primary key default gen_random_uuid(),
+  patient_id uuid not null references public.profiles(id) on delete cascade,
+  source_entry_id uuid references public.daily_entries(id) on delete set null,
+  title text not null check (length(trim(title)) between 1 and 160),
+  details text not null default '' check (length(details) <= 4000),
+  due_date date not null,
+  status text not null default 'open' check (status in ('open','in_progress','done','cancelled')),
+  assigned_to uuid references public.profiles(id) on delete set null,
+  created_by uuid not null references public.profiles(id) on delete restrict,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  completed_at timestamptz
+);
+
+alter table public.care_followups add column if not exists source_entry_id uuid references public.daily_entries(id) on delete set null;
+
+create index if not exists care_followups_patient_due_idx on public.care_followups(patient_id,due_date);
+create index if not exists care_followups_assignee_status_idx on public.care_followups(assigned_to,status,due_date);
+
+create table if not exists public.care_attention_reviews (
+  daily_entry_id uuid primary key references public.daily_entries(id) on delete cascade,
+  patient_id uuid not null references public.profiles(id) on delete cascade,
+  review_status text not null check (review_status in ('reviewed','follow_up')),
+  review_note text not null default '' check (length(review_note) <= 3000),
+  reviewed_by uuid not null references public.profiles(id) on delete restrict,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists care_attention_reviews_patient_idx on public.care_attention_reviews(patient_id,updated_at desc);
+
+create table if not exists public.communication_card_reviews (
+  communication_card_id uuid primary key references public.communication_cards(id) on delete cascade,
+  patient_id uuid not null references public.profiles(id) on delete cascade,
+  status text not null default 'received' check (status in ('received','discussed')),
+  note text not null default '' check (length(note) <= 3000),
+  updated_by uuid not null references public.profiles(id) on delete restrict,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists communication_card_reviews_patient_idx on public.communication_card_reviews(patient_id,updated_at desc);
+
+-- Log hanya menyimpan identitas aktor, rekam yang berubah, jenis operasi,
+-- serta NAMA KOLOM yang berubah. Nilai klinis lama/baru tidak disalin ke log.
+create table if not exists public.care_audit_logs (
+  id bigint generated always as identity primary key,
+  actor_id uuid references public.profiles(id) on delete set null,
+  actor_role text,
+  action text not null,
+  table_name text not null,
+  record_id text,
+  patient_id uuid references public.profiles(id) on delete set null,
+  changed_fields text[] not null default '{}'::text[],
+  occurred_at timestamptz not null default now()
+);
+
+create index if not exists care_audit_logs_occurred_idx on public.care_audit_logs(occurred_at desc);
+create index if not exists care_audit_logs_patient_idx on public.care_audit_logs(patient_id,occurred_at desc);
+
+alter table public.care_followups enable row level security;
+alter table public.care_attention_reviews enable row level security;
+alter table public.communication_card_reviews enable row level security;
+alter table public.care_audit_logs enable row level security;
+
+drop policy if exists care_followups_select_staff on public.care_followups;
+create policy care_followups_select_staff on public.care_followups for select to authenticated
+  using (public.is_app_admin() or public.is_app_nakes());
+drop policy if exists care_followups_insert_staff on public.care_followups;
+create policy care_followups_insert_staff on public.care_followups for insert to authenticated
+  with check (
+    (public.is_app_admin() or (public.is_app_nakes() and public.has_valid_nakes_pin()))
+    and exists (select 1 from public.profiles p where p.id = patient_id and p.role = 'patient')
+    and (assigned_to is null or exists (select 1 from public.profiles n where n.id = assigned_to and n.role = 'nakes' and n.is_active = true))
+    and created_by = auth.uid()
+  );
+drop policy if exists care_followups_update_staff on public.care_followups;
+create policy care_followups_update_staff on public.care_followups for update to authenticated
+  using (public.is_app_admin() or (public.is_app_nakes() and public.has_valid_nakes_pin()))
+  with check (
+    (public.is_app_admin() or (public.is_app_nakes() and public.has_valid_nakes_pin()))
+    and exists (select 1 from public.profiles p where p.id = patient_id and p.role = 'patient')
+    and (assigned_to is null or exists (select 1 from public.profiles n where n.id = assigned_to and n.role = 'nakes' and n.is_active = true))
+  );
+drop policy if exists care_followups_delete_staff on public.care_followups;
+create policy care_followups_delete_staff on public.care_followups for delete to authenticated
+  using (public.is_app_admin() or (public.is_app_nakes() and public.has_valid_nakes_pin()));
+
+drop policy if exists care_attention_reviews_select_staff on public.care_attention_reviews;
+create policy care_attention_reviews_select_staff on public.care_attention_reviews for select to authenticated
+  using (public.is_app_admin() or public.is_app_nakes());
+drop policy if exists care_attention_reviews_insert_staff on public.care_attention_reviews;
+create policy care_attention_reviews_insert_staff on public.care_attention_reviews for insert to authenticated
+  with check (
+    (public.is_app_admin() or (public.is_app_nakes() and public.has_valid_nakes_pin()))
+    and reviewed_by = auth.uid()
+    and exists (select 1 from public.daily_entries e where e.id = care_attention_reviews.daily_entry_id and e.patient_id = care_attention_reviews.patient_id)
+  );
+drop policy if exists care_attention_reviews_update_staff on public.care_attention_reviews;
+create policy care_attention_reviews_update_staff on public.care_attention_reviews for update to authenticated
+  using (public.is_app_admin() or (public.is_app_nakes() and public.has_valid_nakes_pin()))
+  with check (
+    (public.is_app_admin() or (public.is_app_nakes() and public.has_valid_nakes_pin()))
+    and reviewed_by = auth.uid()
+    and exists (select 1 from public.daily_entries e where e.id = care_attention_reviews.daily_entry_id and e.patient_id = care_attention_reviews.patient_id)
+  );
+
+drop policy if exists communication_card_reviews_select_staff on public.communication_card_reviews;
+create policy communication_card_reviews_select_staff on public.communication_card_reviews for select to authenticated
+  using (public.is_app_admin() or public.is_app_nakes());
+drop policy if exists communication_card_reviews_insert_staff on public.communication_card_reviews;
+create policy communication_card_reviews_insert_staff on public.communication_card_reviews for insert to authenticated
+  with check (
+    (public.is_app_admin() or (public.is_app_nakes() and public.has_valid_nakes_pin()))
+    and updated_by = auth.uid()
+    and exists (select 1 from public.communication_cards c where c.id = communication_card_reviews.communication_card_id and c.patient_id = communication_card_reviews.patient_id)
+  );
+drop policy if exists communication_card_reviews_update_staff on public.communication_card_reviews;
+create policy communication_card_reviews_update_staff on public.communication_card_reviews for update to authenticated
+  using (public.is_app_admin() or (public.is_app_nakes() and public.has_valid_nakes_pin()))
+  with check (
+    (public.is_app_admin() or (public.is_app_nakes() and public.has_valid_nakes_pin()))
+    and updated_by = auth.uid()
+    and exists (select 1 from public.communication_cards c where c.id = communication_card_reviews.communication_card_id and c.patient_id = communication_card_reviews.patient_id)
+  );
+
+drop policy if exists care_audit_logs_select_staff on public.care_audit_logs;
+create policy care_audit_logs_select_staff on public.care_audit_logs for select to authenticated
+  using (public.is_app_admin() or public.is_app_nakes());
+
+revoke all on public.care_audit_logs from anon, authenticated;
+grant select on public.care_audit_logs to authenticated;
+revoke all on public.care_followups, public.care_attention_reviews, public.communication_card_reviews from anon;
+grant select, insert, update, delete on public.care_followups, public.care_attention_reviews, public.communication_card_reviews to authenticated;
+
+-- Pengaturan PIN pribadi: PIN baru hanya bisa dibuat oleh akun nakes/admin itu sendiri.
+-- PIN lama wajib cocok saat mengganti PIN yang sudah terdaftar.
+create or replace function public.set_my_nakes_pin(p_new_pin text, p_current_pin text default null)
+returns boolean language plpgsql security definer set search_path = public, auth, extensions
+as $$
+declare
+  v_hash text;
+  v_role text;
+  v_active boolean;
+begin
+  if auth.uid() is null or coalesce(p_new_pin,'') !~ '^[0-9]{6,12}$' then return false; end if;
+  select role,is_active into v_role,v_active from public.profiles where id = auth.uid();
+  if v_role not in ('nakes','admin') or v_active is distinct from true then return false; end if;
+  select pin_hash into v_hash from public.nakes_access_credentials where user_id = auth.uid();
+  if v_hash is not null then
+    if coalesce(p_current_pin,'') = '' or crypt(p_current_pin,v_hash) <> v_hash then return false; end if;
+  end if;
+  insert into public.nakes_access_credentials(user_id,pin_hash,updated_at)
+  values(auth.uid(),crypt(p_new_pin,gen_salt('bf')),now())
+  on conflict(user_id) do update set pin_hash = excluded.pin_hash,updated_at = now();
+  delete from public.nakes_pin_grants where user_id = auth.uid();
+  return true;
+end;
+$$;
+revoke all on function public.set_my_nakes_pin(text,text) from public;
+grant execute on function public.set_my_nakes_pin(text,text) to authenticated;
+
+-- Status PIN aman untuk pemilik akun sendiri. Hash PIN tidak pernah dikirim ke browser.
+create or replace function public.get_my_nakes_security_status()
+returns jsonb language plpgsql stable security definer set search_path = public, auth
+as $$
+declare
+  v_role text;
+  v_active boolean;
+  v_has_pin boolean;
+  v_expires timestamptz;
+begin
+  if auth.uid() is null then return jsonb_build_object('pin_configured',false,'pin_verified_until',null); end if;
+  select role,is_active into v_role,v_active from public.profiles where id = auth.uid();
+  if v_role not in ('nakes','admin') or v_active is distinct from true then
+    return jsonb_build_object('pin_configured',false,'pin_verified_until',null);
+  end if;
+  select exists(select 1 from public.nakes_access_credentials c where c.user_id=auth.uid()) into v_has_pin;
+  select expires_at into v_expires from public.nakes_pin_grants g where g.user_id=auth.uid() and g.expires_at>now();
+  return jsonb_build_object('pin_configured',v_has_pin,'pin_verified_until',v_expires);
+end;
+$$;
+revoke all on function public.get_my_nakes_security_status() from public;
+grant execute on function public.get_my_nakes_security_status() to authenticated;
+
+-- Audit trigger generik. Kolom klinis tidak direkam nilainya, hanya nama kolom berubah.
+create or replace function public.log_care_audit_change()
+returns trigger language plpgsql security definer set search_path = public, auth
+as $$
+declare
+  v_old jsonb := '{}'::jsonb;
+  v_new jsonb := '{}'::jsonb;
+  v_actor uuid := auth.uid();
+  v_actor_role text;
+  v_patient uuid;
+  v_record_id text;
+  v_changed text[] := '{}'::text[];
+begin
+  if tg_op in ('UPDATE','DELETE') then v_old := to_jsonb(old); end if;
+  if tg_op in ('INSERT','UPDATE') then v_new := to_jsonb(new); end if;
+  if v_actor is not null then
+    select role into v_actor_role from public.profiles where id = v_actor;
+    if tg_op = 'INSERT' then
+      select coalesce(array_agg(k order by k),'{}'::text[]) into v_changed from jsonb_object_keys(v_new) as t(k);
+    elsif tg_op = 'DELETE' then
+      select coalesce(array_agg(k order by k),'{}'::text[]) into v_changed from jsonb_object_keys(v_old) as t(k);
+    else
+      select coalesce(array_agg(fields.k order by fields.k),'{}'::text[]) into v_changed
+      from (select k from jsonb_object_keys(v_new) as t(k) union select k from jsonb_object_keys(v_old) as t(k)) as fields(k)
+      where v_new->fields.k is distinct from v_old->fields.k;
+    end if;
+    v_record_id := coalesce(v_new->>'id',v_old->>'id',v_new->>'daily_entry_id',v_old->>'daily_entry_id',v_new->>'communication_card_id',v_old->>'communication_card_id');
+    begin
+      v_patient := nullif(coalesce(v_new->>'patient_id',v_old->>'patient_id'),'')::uuid;
+    exception when others then v_patient := null;
+    end;
+    if v_patient is null and tg_table_name = 'profiles' and coalesce(v_new->>'role',v_old->>'role') = 'patient' then
+      begin v_patient := coalesce(nullif(v_new->>'id',''),nullif(v_old->>'id',''))::uuid; exception when others then v_patient := null; end;
+    end if;
+    insert into public.care_audit_logs(actor_id,actor_role,action,table_name,record_id,patient_id,changed_fields)
+    values(v_actor,v_actor_role,tg_op,tg_table_name,v_record_id,v_patient,v_changed);
+  end if;
+  if tg_op = 'DELETE' then return old; end if;
+  return new;
+end;
+$$;
+revoke all on function public.log_care_audit_change() from public;
+
+drop trigger if exists care_audit_profiles on public.profiles;
+create trigger care_audit_profiles after update on public.profiles for each row execute procedure public.log_care_audit_change();
+drop trigger if exists care_audit_daily_entries on public.daily_entries;
+create trigger care_audit_daily_entries after insert or update or delete on public.daily_entries for each row execute procedure public.log_care_audit_change();
+drop trigger if exists care_audit_visits on public.visit_records;
+create trigger care_audit_visits after insert or update or delete on public.visit_records for each row execute procedure public.log_care_audit_change();
+drop trigger if exists care_audit_support_notes on public.patient_support_notes;
+create trigger care_audit_support_notes after insert or update or delete on public.patient_support_notes for each row execute procedure public.log_care_audit_change();
+drop trigger if exists care_audit_communication_cards on public.communication_cards;
+create trigger care_audit_communication_cards after insert or update or delete on public.communication_cards for each row execute procedure public.log_care_audit_change();
+drop trigger if exists care_audit_care_team on public.patient_care_team;
+create trigger care_audit_care_team after insert or update or delete on public.patient_care_team for each row execute procedure public.log_care_audit_change();
+drop trigger if exists care_audit_patient_links on public.patient_links;
+create trigger care_audit_patient_links after insert or update or delete on public.patient_links for each row execute procedure public.log_care_audit_change();
+drop trigger if exists care_audit_invitations on public.patient_invitations;
+create trigger care_audit_invitations after insert or update or delete on public.patient_invitations for each row execute procedure public.log_care_audit_change();
+drop trigger if exists care_audit_followups on public.care_followups;
+create trigger care_audit_followups after insert or update or delete on public.care_followups for each row execute procedure public.log_care_audit_change();
+drop trigger if exists care_audit_attention_reviews on public.care_attention_reviews;
+create trigger care_audit_attention_reviews after insert or update or delete on public.care_attention_reviews for each row execute procedure public.log_care_audit_change();
+drop trigger if exists care_audit_card_reviews on public.communication_card_reviews;
+create trigger care_audit_card_reviews after insert or update or delete on public.communication_card_reviews for each row execute procedure public.log_care_audit_change();

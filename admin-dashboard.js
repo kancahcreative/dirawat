@@ -333,7 +333,7 @@ function openAdminPatientDetails(id) {
   const initials=(p.full_name||'P').split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase();
   const profileBlock=`<section class="sg-admin-detail-section"><div class="sg-admin-detail-person"><span class="sg-admin-avatar">${escapeHtml(initials)}</span><div><h3>${escapeHtml(p.full_name||'Tanpa nama')}</h3><p>${escapeHtml(p.medical_record_number||'No. rekam medis belum diisi')} · ${p.is_active===false?'Akun diarsipkan':'Akun aktif'}</p></div></div><div class="sg-admin-detail-grid">${sgAdminValue('Email / username login',sgAdminLoginName(p))}${sgAdminValue('ID akun Supabase',p.id)}${sgAdminValue('Usia',p.age===null||p.age===undefined?'—':`${p.age} tahun`)}${sgAdminValue('Jenis kelamin',p.gender)}${sgAdminValue('Status perawatan',p.care_status)}${sgAdminValue('Berat kering',p.dry_weight_kg===null||p.dry_weight_kg===undefined?'—':`${p.dry_weight_kg} kg`)}${sgAdminValue('Batas cairan',p.fluid_limit_ml===null||p.fluid_limit_ml===undefined?'—':`${p.fluid_limit_ml} ml`)}${sgAdminValue('Alamat',p.address)}${sgAdminValue('Dibuat',sgAdminDate(p.created_at))}${sgAdminValue('Terakhir diperbarui',sgAdminDate(p.updated_at))}</div><div class="sg-admin-account-security"><div><b>Kata sandi akun</b><span>Tidak dapat dilihat atau diambil dari Supabase. Kirim tautan reset ke email pasien untuk membuat kata sandi baru.</span></div>${sgAdminButton('password-reset','Kirim tautan reset','mail','primary',`data-id="${p.id}"`)}</div></section>`;
   const entriesBlock=entries.length?entries.map(e=>{
-    const scores=Object.entries(e.scores||{}).map(([k,v])=>`${k}: ${v}/10`).join(' · ')||'Belum ada skor';
+    const scores=Object.entries(e.scores||{}).map(([k,v])=>`${typeof sxSymptomLabel==='function'?sxSymptomLabel(k):k}: ${v}/10`).join(' · ')||'Belum ada skor';
     const body=`<div class="sg-admin-detail-grid">${sgAdminValue('Skor ESAS',scores)}${sgAdminValue('Tanda perhatian',(e.flags||[]).join(', ')||'Tidak ada')}${sgAdminValue('Checklist',(e.checks||[]).join(', ')||'Tidak ada')}${sgAdminValue('Status dialisis',e.dialysis_status)}${sgAdminValue('Tingkat bengkak',e.swelling_level)}${sgAdminValue('Berat badan',e.weight_kg===null||e.weight_kg===undefined?'—':`${e.weight_kg} kg`)}${sgAdminValue('Asupan cairan',e.fluid_ml===null||e.fluid_ml===undefined?'—':`${e.fluid_ml} ml`)}${sgAdminValue('Durasi tidur',e.sleep_hours===null||e.sleep_hours===undefined?'—':`${e.sleep_hours} jam`)}${sgAdminValue('Diinput',sgAdminDate(e.created_at))}${sgAdminValue('Diperbarui',sgAdminDate(e.updated_at))}</div><div class="sg-admin-detail-text"><span>Keluhan tambahan</span><p>${escapeHtml(e.complaint||'Tidak ada keluhan tambahan yang ditulis.')}</p></div>`;
     return sgAdminRecordDetails(`Catatan harian · ${scores}`,sgAdminDate(e.entry_date),body);
   }).join(''):sgAdminEmpty('Belum ada catatan harian','Belum ada input harian yang tersimpan untuk pasien ini.');
@@ -511,8 +511,21 @@ function openAdminLinkEditor() {
 async function sgAdminRefresh() { await loadAdminData(true); }
 async function sgAdminSave(form, handler) {
   const button=form.querySelector('button[type=submit]'); if(button)button.disabled=true;
-  try { await handler(new FormData(form)); $('#modalRoot').innerHTML=''; await loadAdminData(false); toast('Perubahan berhasil disimpan ke Supabase.'); }
-  catch(error) { console.error(error); toast(error.message||'Perubahan gagal disimpan. Periksa koneksi dan izin database.','error'); if(button)button.disabled=false; }
+  try {
+    // Never let an expired/stale client context turn a successful write into a page reset.
+    const {data:{session},error:sessionError}=await supabaseClient.auth.getSession();
+    if(sessionError)throw sessionError;
+    if(!session)throw new Error('Sesi login tidak ditemukan. Data belum disimpan; masuk kembali tanpa mengulang perubahan yang belum tersimpan.');
+    await handler(new FormData(form));
+    $('#modalRoot').innerHTML='';
+    await loadAdminData(false);
+    toast('Perubahan berhasil disimpan ke Supabase.');
+  }
+  catch(error) {
+    console.error('SiGinjal admin save failed:',error);
+    toast(error.message||'Perubahan gagal disimpan. Sesi login tetap dipertahankan; periksa koneksi dan izin database.','error');
+    if(button)button.disabled=false;
+  }
 }
 async function sgAdminDelete(table, id, label, extraColumn = 'id') {
   if (!confirm(`Hapus ${label} ini dari database? Tindakan ini tidak dapat dibatalkan.`)) return;
@@ -532,6 +545,34 @@ async function sgAdminArchivePatient(id, active) {
   if(!confirm(`Yakin ${action} akun ${p.full_name||'pasien'}? ${active?'Akun akan aktif kembali.':'Pasien tidak dapat masuk melalui aplikasi, tetapi riwayat perawatan tetap disimpan.'}`))return;
   try { const {error}=await supabaseClient.from('profiles').update({is_active:active,updated_at:new Date().toISOString()}).eq('id',id); if(error)throw error; await loadAdminData(false); toast(`Pasien berhasil ${active?'dipulihkan':'diarsipkan'}.`); }
   catch(error) { console.error(error); toast(error.message||'Status pasien gagal diubah.','error'); }
+}
+
+// Recover the authenticated staff profile without signing out or reloading the page.
+// This is used before writes because a stale in-memory role must never fall through
+// to the browser's native form submission (which looks like an unexpected logout).
+async function sgAdminEnsureStaffSession() {
+  try {
+    const {data:{session},error:sessionError}=await supabaseClient.auth.getSession();
+    if(sessionError)throw sessionError;
+    if(!session)throw new Error('Sesi login tidak ditemukan. Silakan masuk kembali; perubahan belum dikirim.');
+    if(!cloudProfile || cloudProfile.id!==session.user.id) {
+      const {data:profile,error}=await supabaseClient.from('profiles').select('*').eq('id',session.user.id).single();
+      if(error)throw error;
+      if(!profile)throw new Error('Profil tenaga kesehatan tidak ditemukan.');
+      cloudSessionUser=session.user;
+      cloudProfile=normalizeProfile({...profile,email:session.user.email},session.user.email);
+    } else {
+      cloudSessionUser=session.user;
+    }
+    if(cloudProfile.is_active===false)throw new Error('Akun tenaga kesehatan sedang dinonaktifkan. Hubungi administrator.');
+    if(!['admin','nakes'].includes(cloudProfile.role))throw new Error('Akun ini tidak memiliki akses tenaga kesehatan.');
+    cloudReady=true;
+    return true;
+  } catch(error) {
+    console.error('SiGinjal staff session check failed:',error);
+    toast(error.message||'Sesi belum dapat diverifikasi. Tidak ada data yang diubah.','error');
+    return false;
+  }
 }
 
 // Delegated admin interactions — isolated from the patient-facing application flow.
@@ -571,9 +612,14 @@ document.addEventListener('click', async event => {
   if(action==='link-delete') { if(await ensureAdminPin())await sgAdminDelete('patient_links',id,'relasi keluarga'); return; }
 });
 
+const sgAdminManagedForms = new Set(['sgInviteForm','sgPatientForm','sgVisitForm','sgEntryForm','sgSupportForm','sgCardForm','sgRoleForm','sgTeamForm','sgLinkForm']);
 document.addEventListener('submit', async event => {
   const form=event.target;
-  if(!sgIsStaffUser())return;
+  if(!form || !sgAdminManagedForms.has(form.id))return;
+  // Prevent native navigation immediately, even if in-memory role/session data is stale.
+  event.preventDefault();
+  event.stopPropagation();
+  if(!(await sgAdminEnsureStaffSession()))return;
   if(form.id==='sgInviteForm') {
     event.preventDefault(); await sgAdminSave(form,async data=>{
       const payload={email:String(data.get('email')).trim().toLowerCase(),full_name:String(data.get('full_name')).trim(),age:data.get('age')?Number(data.get('age')):null,gender:data.get('gender')||null,medical_record_number:String(data.get('medical_record_number')||'').trim()||null,care_status:data.get('care_status')||'Belum ditentukan',created_by:cloudSessionUser.id};
@@ -583,7 +629,11 @@ document.addEventListener('submit', async event => {
   if(form.id==='sgPatientForm') {
     event.preventDefault(); if(!(await ensureAdminPin()))return; await sgAdminSave(form,async data=>{
       const id=data.get('id');const payload={full_name:String(data.get('full_name')).trim(),age:data.get('age')===''?null:Number(data.get('age')),gender:data.get('gender')||null,medical_record_number:String(data.get('medical_record_number')||'').trim()||null,care_status:data.get('care_status')||'Belum ditentukan',dry_weight_kg:data.get('dry_weight_kg')===''?null:Number(data.get('dry_weight_kg')),fluid_limit_ml:data.get('fluid_limit_ml')===''?null:Number(data.get('fluid_limit_ml')),address:String(data.get('address')||'').trim()||null,updated_at:new Date().toISOString()};
-      const {error}=await supabaseClient.from('profiles').update(payload).eq('id',id);if(error)throw error;
+      const {data:updatedProfile,error}=await supabaseClient.from('profiles').update(payload).eq('id',id).select('*').single();
+      if(error)throw error;
+      if(!updatedProfile)throw new Error('Profil pasien tidak berubah. Pastikan PIN masih aktif dan kebijakan akses Supabase sudah diperbarui.');
+      sgAdminData.profiles=sgAdminData.profiles.map(profile=>profile.id===id?{...profile,...updatedProfile}:profile);
+      if(cloudActivePatientId===id)cloudActivePatientProfile=normalizeProfile({...updatedProfile},updatedProfile.email||'');
     }); return;
   }
   if(form.id==='sgVisitForm') {

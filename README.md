@@ -133,3 +133,51 @@ Sebelum penggunaan dengan data nyata, uji kembali setiap policy RLS, alur undang
 - Nakes tidak dapat mengubah role, email autentikasi, atau status aktif/nonaktif akun. Hal tersebut tetap menjadi kewenangan administrator.
 - Kata sandi tidak dapat ditampilkan. Fitur **Kirim tautan reset** mengirim email pemulihan ke pemilik akun. Pastikan URL website tercantum pada Supabase Auth → URL Configuration → Redirect URLs agar tautan kembali ke aplikasi.
 - Akses lintas pasien merupakan kebijakan sensitif. Terapkan hanya pada akun nakes yang sah, gunakan akun individual, audit aktivitas, dan pastikan persetujuan serta kebijakan privasi institusi telah disetujui.
+
+## Perbaikan stabilitas sesi dashboard nakes (28 Desember 2026)
+
+- Seluruh form administrasi nakes/admin kini mencegah submit HTML biasa sejak awal, sehingga konteks role yang terlambat dimuat tidak akan menyebabkan navigasi ulang halaman yang terlihat seperti logout.
+- Sebelum menyimpan, dashboard memeriksa sesi Supabase dan memulihkan profil staf dari sesi aktif bila konteks memori belum sinkron. Pemeriksaan ini tidak memanggil `signOut()`.
+- Edit profil pasien meminta hasil baris yang diperbarui dari Supabase, memperbarui cache tampilan, dan menampilkan pesan kesalahan di dashboard bila update ditolak. Kegagalan simpan tidak menghapus sesi atau mengalihkan pengguna ke halaman login.
+- Perbaikan ini berada di sisi JavaScript dashboard; tidak memerlukan perubahan schema SQL. Tetap pastikan schema/policy PIN yang berlaku sudah terpasang agar update profil nakes diizinkan oleh RLS.
+
+
+## Pusat Kerja Nakes — versi lengkap
+
+Pembaruan ini memperluas dashboard tenaga kesehatan menjadi 14 modul kerja dan mempertahankan data serta halaman lama. Navigasi mencakup:
+
+1. **Ringkasan** — pasien aktif, input hari ini, visit, catatan bertanda perhatian, dan tindak lanjut terbuka.
+2. **Seluruh pasien** — pencarian dan detail profil pasien lintas penugasan.
+3. **Catatan harian & ESAS** — seluruh input pasien, filter, detail catatan, serta status tinjauan.
+4. **Riwayat & grafik** — tren gejala ESAS, berat badan, cairan, tidur, dan volume input harian menurut periode.
+5. **Pemeriksaan & visit** — jadwal, tanda vital, hasil dan tindak lanjut pemeriksaan.
+6. **Kartu komunikasi** — isi kartu pasien dan status apakah sudah dibahas.
+7. **Catatan pendampingan** — catatan dukungan pasien dan keluarga.
+8. **Panduan & edukasi** — bahan edukasi SiGinjal yang relevan untuk pasien dan pendamping.
+9. **Akun pengguna** — direktori pasien, Nakes dan keluarga, email login, UUID, role, status, undangan dan tautan reset password.
+10. **Penugasan & relasi** — penanggung jawab Nakes dan relasi akun keluarga.
+11. **Tindak lanjut** — tugas, tenggat, penanggung jawab, dan status pekerjaan.
+12. **Laporan** — ekspor CSV atau cetak/simpan PDF dari data yang termuat.
+13. **Audit aktivitas** — riwayat operasi dan kolom yang berubah; nilai klinis lama/baru tidak disalin ke log.
+14. **Profil & keamanan** — identitas sesi dan pengaturan PIN pribadi.
+
+### Penerapan pembaruan
+
+1. Cadangkan project dan database sebelum deploy.
+2. Ganti file project dengan isi folder `siginjal-main` dari ZIP pembaruan. File `nakes-workspace.js` harus ikut di-deploy dan dipanggil setelah `admin-dashboard.js` dari `index.html`.
+3. Buka **Supabase → SQL Editor**, lalu jalankan file `supabase-schema.sql` versi pembaruan secara utuh. Bagian **PUSAT NAKES LENGKAP** di akhir file bersifat additive dan memakai `IF NOT EXISTS` / `DROP ... IF EXISTS` untuk objek yang dikelolanya. Tetap lakukan backup terlebih dahulu dan periksa hasil eksekusi SQL.
+4. Pastikan akun Nakes aktif dan memiliki PIN. PIN dapat dibuat atau diubah dari **Nakes → Profil & keamanan**. PIN harus 6–12 angka; saat mengganti PIN yang sudah ada, PIN lama wajib dimasukkan.
+5. Uji login Nakes, akses daftar pasien, buka detail, penyimpanan review, pembuatan follow-up, cetak laporan, dan sesi login pada staging sebelum digunakan untuk data pasien aktif.
+
+### Batasan keamanan dan cakupan data
+
+- Password asli tidak ditampilkan. Supabase Auth menyimpan kredensial secara hash; dashboard hanya menyediakan alur reset password melalui email. Email merupakan identitas login saat ini.
+- Nakes aktif dapat membaca data lintas pasien sesuai kebijakan RLS yang ada. Perubahan rekam klinis, review, penugasan, dan follow-up memerlukan verifikasi PIN sesuai aturan database. Pengaturan role dan status akun tetap khusus administrator.
+- Status tinjauan tanda perhatian dan status pembahasan kartu komunikasi disimpan pada tabel tambahan `care_attention_reviews` dan `communication_card_reviews`. Tugas follow-up disimpan pada `care_followups`. Audit dicatat di `care_audit_logs`.
+- Audit mencatat aktor, jenis operasi, pasien terkait, ID rekam, dan nama kolom yang berubah—bukan nilai klinis lama atau baru. Audit hanya tersedia untuk perubahan yang terjadi setelah trigger diaktifkan.
+- Modul hanya menampilkan informasi yang memang tersimpan di database. Tabel terstruktur untuk obat/dosis, alergi, hasil laboratorium, diagnosis terstruktur, dokumen klinis, dan riwayat sesi dialisis rinci belum disediakan oleh skema saat ini; dashboard tidak membuat data tersebut secara otomatis.
+- Materi edukasi adalah referensi isi website dan bukan pengganti instruksi klinis atau protokol fasilitas kesehatan. Tanda perhatian berasal dari input pasien dan bukan penilaian triase otomatis.
+
+### Pemeriksaan sebelum produksi
+
+Paket ini telah diperiksa secara statis untuk sintaks JavaScript dan struktur HTML. Koneksi Supabase, kebijakan RLS, fungsi RPC, dan migrasi SQL tetap perlu diuji pada project Supabase tujuan karena pengujian langsung memerlukan kredensial serta data staging milik pemilik project.

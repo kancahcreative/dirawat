@@ -194,6 +194,56 @@
 .sg-admin-empty p{font-size:9px;margin:0}
 @media(max-width:620px){.sg-admin-detail-grid{grid-template-columns:1fr}.sg-admin-account-security{align-items:stretch;flex-direction:column}.sg-admin-account-security .sg-admin-action{width:100%}.sg-admin-relation-row{grid-template-columns:1fr;gap:4px}.sg-admin-record summary{align-items:flex-start;flex-wrap:wrap}.sg-admin-record summary span{white-space:normal}}
 
+
+/* Expanded Nakes workspace — restrained extensions to the existing SiGinjal system. */
+.sx-panel{margin-top:14px}
+.sx-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
+.sx-overview,.sx-lower{grid-template-columns:minmax(0,1.2fr) minmax(280px,.8fr);gap:14px;margin-top:14px}
+.sx-alert-row,.sx-list-row,.sx-record-line{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 0;border-bottom:1px solid #edf1ed;min-width:0}
+.sx-alert-row:last-child,.sx-list-row:last-child,.sx-record-line:last-child{border-bottom:0}
+.sx-alert-copy,.sx-list-row>div:first-child,.sx-record-line>div:first-child{display:grid;gap:4px;min-width:0}
+.sx-alert-copy b,.sx-list-row b,.sx-record-line b{font-size:11px;color:var(--ink)}
+.sx-alert-copy span,.sx-list-row span,.sx-record-line span{font-size:10px;color:#718178;overflow-wrap:anywhere}
+.sx-alert-copy small,.sx-list-row small,.sx-record-line small{font-size:9px;color:#94a098}
+.sx-alert-actions,.sx-row-end,.sx-record-line>div:last-child{display:flex;align-items:flex-end;gap:7px;flex-direction:column;flex:none}
+.sx-row-end b{font-size:10px;color:#3e5a4e}
+.sx-toolbar{display:flex;align-items:flex-end;flex-wrap:wrap;gap:10px;margin:12px 0}
+.sx-filter,.sx-field select{min-height:36px;padding:8px 10px;border:1px solid #e5ebe5;border-radius:9px;background:#fff;color:var(--ink);font-size:10px;max-width:100%}
+.sx-field{margin:0;min-width:175px;flex:1}
+.sx-field label{display:block;margin-bottom:5px;color:#75847b;font-size:9px;font-weight:700}
+.sx-field select{width:100%}
+.sx-chart-wrap{width:100%;overflow:auto;padding:9px 0 0}
+.sx-chart-wrap svg{display:block;width:100%;min-width:520px;height:auto}
+.sx-chart-heading{margin:15px 0 0;display:flex;justify-content:space-between;align-items:end}
+.sx-chart-heading h3{font-size:16px;margin:0;color:var(--ink)}
+.sx-chart-heading p{font-size:10px;margin:4px 0 0;color:#7e8d84}
+.sx-selected-person{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;margin:12px 0;background:#f6f9f6;border:1px solid #e8efe9;border-radius:11px}
+.sx-selected-person>div{display:grid;gap:4px}.sx-selected-person b{font-size:12px;color:var(--ink)}.sx-selected-person span{font-size:10px;color:#7c8c82}
+.sx-education-intro,.sx-report-intro{padding:16px 18px;margin:12px 0 15px;border:1px solid #e5ede6;border-radius:13px;background:#f7faf7}
+.sx-education-intro b,.sx-report-intro b{font-size:12px;color:#35594a}.sx-education-intro p,.sx-report-intro p{margin:5px 0 0;font-size:10px;line-height:1.7;color:#74847b}
+.sx-education-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.sx-education-card{position:relative;overflow:hidden}
+.sx-edu-number{position:absolute;right:18px;top:12px;font-family:var(--display);font-size:38px;line-height:1;color:#e6eee7;font-weight:800}
+.sx-education-card h3{position:relative;margin:7px 0 5px;font-size:17px;color:var(--ink)}
+.sx-education-card>p{position:relative;max-width:85%;font-size:10px;line-height:1.6;color:#849188}
+.sx-edu-list{margin-top:13px;border-top:1px solid #edf1ed}
+.sx-edu-list details{padding:10px 1px;border-bottom:1px solid #edf1ed}
+.sx-edu-list summary{cursor:pointer;font-size:11px;font-weight:700;color:#496457;list-style:none;display:flex;justify-content:space-between;gap:10px}
+.sx-edu-list summary:after{content:'+';color:#7c9a89;font-size:15px;line-height:12px}
+.sx-edu-list details[open] summary:after{content:'−'}
+.sx-edu-list p{font-size:10px;line-height:1.7;color:#718178;margin:8px 18px 2px 0}
+.sx-report-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+.sx-report-actions{display:flex;gap:7px;flex-wrap:wrap}.sx-report-card .stat-icon{margin-bottom:12px}.sx-report-card h3{font-size:15px;margin:7px 0 6px;color:var(--ink)}.sx-report-card p{min-height:42px;font-size:10px;line-height:1.6;color:#7b8981;margin:0 0 12px}
+.sx-security-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:14px}
+.sx-security-grid .sg-admin-panel h3{font-size:16px;margin:11px 0 5px}.sx-security-grid .sg-admin-panel p{font-size:10px;color:#7b8981;line-height:1.6;min-height:46px}
+.sx-security-state{display:grid;gap:6px;margin:12px 0}.sx-security-state small{font-size:9px;color:#7e8b83}
+.sx-profile-panel{padding:20px}
+.sx-overdue{color:#b64c3f!important;font-weight:700}
+.sx-record-line .sg-admin-action{margin-top:5px}
+@media(max-width:1000px){.sx-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.sx-overview,.sx-lower{grid-template-columns:1fr}}
+@media(max-width:700px){.sx-education-grid,.sx-report-grid,.sx-security-grid{grid-template-columns:1fr}.sx-toolbar{align-items:stretch}.sx-toolbar .sx-filter{width:100%;flex:1}.sx-alert-row,.sx-list-row,.sx-record-line{align-items:flex-start}.sx-alert-actions,.sx-row-end,.sx-record-line>div:last-child{align-items:flex-end}.sx-selected-person{align-items:flex-start;flex-direction:column}.sx-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:420px){.sx-metrics{grid-template-columns:1fr 1fr}.sx-alert-row{flex-direction:column}.sx-alert-actions{width:100%;align-items:flex-start;flex-direction:row;flex-wrap:wrap}.sx-list-row{gap:8px}.sx-row-end{text-align:right}}
+
 </style>
 </head>
 <body>
@@ -378,5 +428,6 @@ else if(!cloudEnabled){$('#loginSubmit').disabled=true;$('#connectionNotice').te
 if(cloudEnabled){$('#connectionNotice').textContent='Profil, catatan harian, jadwal, dan hasil visit dikelola melalui Supabase. Nakes harus diverifikasi administrator sebelum mengelola data.';supabaseClient.auth.getSession().then(async({data,error})=>{if(error)throw error;if(data.session){await initializeCloudSession(data.session);openApp(cloudProfile.role==='admin'?'nakes':cloudProfile.role,normalizeProfile({...cloudProfile},data.session.user.email));}}).catch(err=>{console.error(err);toast('Sesi Supabase tidak dapat dipulihkan. Silakan masuk kembali.','error')});}
 </script>
 <script src="admin-dashboard.js"></script>
+<script src="nakes-workspace.js"></script>
 </body>
 </html>
