@@ -380,3 +380,193 @@ grant select, insert, update, delete on public.daily_entries to authenticated;
 grant select, insert, update, delete on public.visit_records to authenticated;
 grant select, insert, update, delete on public.patient_support_notes to authenticated;
 grant select, insert, update, delete on public.communication_cards to authenticated;
+
+
+-- ============================================================
+-- PUSAT PERAWAT: akses lintas pasien untuk seluruh akun nakes.
+-- Perawat dapat membaca seluruh profil pasien dan semua rekam input.
+-- Perubahan data klinis/relasi memerlukan grant PIN aktif.
+-- Role, status akun, dan email Auth tetap hanya dapat diubah admin.
+-- ============================================================
+
+create or replace function public.is_app_nakes()
+returns boolean language sql stable security definer set search_path = public, auth
+as $$
+  select exists (
+    select 1 from public.profiles p
+    where p.id = auth.uid() and p.role = 'nakes' and p.is_active = true
+  )
+$$;
+
+create or replace function public.can_view_patient(target_patient uuid)
+returns boolean language sql stable security definer set search_path = public, auth
+as $$
+  select public.is_app_admin()
+    or (
+      public.is_app_nakes()
+      and exists (select 1 from public.profiles target where target.id = target_patient and target.role = 'patient')
+    )
+    or (
+      exists (select 1 from public.profiles target where target.id = target_patient and target.is_active = true)
+      and exists (select 1 from public.profiles viewer where viewer.id = auth.uid() and viewer.is_active = true)
+      and (target_patient = auth.uid() or public.is_assigned_nakes(target_patient) or public.is_linked_viewer(target_patient))
+    )
+$$;
+
+-- Nakes dapat melihat semua profil pasien, profil sesama nakes, dan akun keluarga.
+-- Profil admin, credential PIN, serta hash password tidak pernah diekspos.
+drop policy if exists profiles_select_scoped on public.profiles;
+create policy profiles_select_scoped on public.profiles for select to authenticated
+  using (
+    public.is_app_admin()
+    or id = auth.uid()
+    or (public.is_app_nakes() and role in ('patient','nakes','family'))
+    or (is_active = true and (public.is_assigned_nakes(id) or public.is_linked_viewer(id)))
+  );
+
+drop policy if exists profiles_update_scoped on public.profiles;
+create policy profiles_update_scoped on public.profiles for update to authenticated
+  using (
+    public.is_app_admin()
+    or (public.is_app_nakes() and public.has_valid_nakes_pin() and role = 'patient')
+    or (not public.is_app_nakes() and is_active = true and (id = auth.uid() or public.is_assigned_nakes(id)))
+  )
+  with check (
+    public.is_app_admin()
+    or (public.is_app_nakes() and public.has_valid_nakes_pin() and role = 'patient')
+    or (not public.is_app_nakes() and is_active = true and (id = auth.uid() or public.is_assigned_nakes(id)))
+  );
+
+-- Pengelolaan penugasan dan relasi keluarga dapat dilakukan admin atau nakes.
+drop policy if exists care_team_select_scoped on public.patient_care_team;
+create policy care_team_select_scoped on public.patient_care_team for select to authenticated
+  using (professional_id = auth.uid() or patient_id = auth.uid() or public.is_app_admin() or public.is_app_nakes());
+drop policy if exists care_team_admin_insert on public.patient_care_team;
+create policy care_team_admin_insert on public.patient_care_team for insert to authenticated
+  with check ((public.is_app_admin() or (public.is_app_nakes() and public.has_valid_nakes_pin()))
+    and exists (select 1 from public.profiles p where p.id = patient_id and p.role = 'patient')
+    and exists (select 1 from public.profiles n where n.id = professional_id and n.role = 'nakes' and n.is_active = true));
+drop policy if exists care_team_admin_update on public.patient_care_team;
+create policy care_team_admin_update on public.patient_care_team for update to authenticated
+  using (public.is_app_admin() or (public.is_app_nakes() and public.has_valid_nakes_pin()))
+  with check ((public.is_app_admin() or (public.is_app_nakes() and public.has_valid_nakes_pin()))
+    and exists (select 1 from public.profiles p where p.id = patient_id and p.role = 'patient')
+    and exists (select 1 from public.profiles n where n.id = professional_id and n.role = 'nakes' and n.is_active = true));
+drop policy if exists care_team_admin_delete on public.patient_care_team;
+create policy care_team_admin_delete on public.patient_care_team for delete to authenticated
+  using (public.is_app_admin() or (public.is_app_nakes() and public.has_valid_nakes_pin()));
+
+drop policy if exists patient_links_select_scoped on public.patient_links;
+create policy patient_links_select_scoped on public.patient_links for select to authenticated
+  using (viewer_id = auth.uid() or patient_id = auth.uid() or public.is_app_admin() or public.is_app_nakes());
+drop policy if exists patient_links_admin_insert on public.patient_links;
+create policy patient_links_admin_insert on public.patient_links for insert to authenticated
+  with check ((public.is_app_admin() or (public.is_app_nakes() and public.has_valid_nakes_pin()))
+    and exists (select 1 from public.profiles p where p.id = patient_id and p.role = 'patient')
+    and exists (select 1 from public.profiles f where f.id = viewer_id and f.role = 'family'));
+drop policy if exists patient_links_admin_update on public.patient_links;
+create policy patient_links_admin_update on public.patient_links for update to authenticated
+  using (public.is_app_admin() or (public.is_app_nakes() and public.has_valid_nakes_pin()))
+  with check ((public.is_app_admin() or (public.is_app_nakes() and public.has_valid_nakes_pin()))
+    and exists (select 1 from public.profiles p where p.id = patient_id and p.role = 'patient')
+    and exists (select 1 from public.profiles f where f.id = viewer_id and f.role = 'family'));
+drop policy if exists patient_links_admin_delete on public.patient_links;
+create policy patient_links_admin_delete on public.patient_links for delete to authenticated
+  using (public.is_app_admin() or (public.is_app_nakes() and public.has_valid_nakes_pin()));
+
+-- Undangan: nakes boleh menambah/melihat/membatalkan undangan pasien.
+drop policy if exists patient_invitations_admin_all on public.patient_invitations;
+create policy patient_invitations_admin_all on public.patient_invitations for all to authenticated
+  using (public.is_app_admin() or public.is_app_nakes())
+  with check (public.is_app_admin() or public.is_app_nakes());
+
+-- Catatan harian pasien: nakes dapat membaca semua dan mengelola dengan PIN aktif.
+drop policy if exists daily_entries_select_scoped on public.daily_entries;
+create policy daily_entries_select_scoped on public.daily_entries for select to authenticated
+  using (public.can_view_patient(patient_id));
+drop policy if exists daily_entries_insert_owner on public.daily_entries;
+create policy daily_entries_insert_owner on public.daily_entries for insert to authenticated
+  with check (
+    public.is_app_admin()
+    or (public.is_app_nakes() and public.has_valid_nakes_pin() and public.can_view_patient(patient_id))
+    or (patient_id = auth.uid() and public.can_view_patient(patient_id))
+  );
+drop policy if exists daily_entries_update_owner on public.daily_entries;
+create policy daily_entries_update_owner on public.daily_entries for update to authenticated
+  using (
+    public.is_app_admin()
+    or (public.is_app_nakes() and public.has_valid_nakes_pin() and public.can_view_patient(patient_id))
+    or (patient_id = auth.uid() and public.can_view_patient(patient_id))
+  )
+  with check (
+    public.is_app_admin()
+    or (public.is_app_nakes() and public.has_valid_nakes_pin() and public.can_view_patient(patient_id))
+    or (patient_id = auth.uid() and public.can_view_patient(patient_id))
+  );
+drop policy if exists daily_entries_delete_owner on public.daily_entries;
+create policy daily_entries_delete_owner on public.daily_entries for delete to authenticated
+  using (
+    public.is_app_admin()
+    or (public.is_app_nakes() and public.has_valid_nakes_pin() and public.can_view_patient(patient_id))
+    or (patient_id = auth.uid() and public.can_view_patient(patient_id))
+  );
+
+-- Catatan pendampingan dan kartu komunikasi.
+drop policy if exists support_notes_select_scoped on public.patient_support_notes;
+create policy support_notes_select_scoped on public.patient_support_notes for select to authenticated
+  using (public.can_view_patient(patient_id));
+drop policy if exists support_notes_insert_linked on public.patient_support_notes;
+create policy support_notes_insert_linked on public.patient_support_notes for insert to authenticated
+  with check (
+    author_id = auth.uid() and public.can_view_patient(patient_id)
+    and (not public.is_app_nakes() or public.has_valid_nakes_pin())
+    and (patient_id = auth.uid() or public.is_assigned_nakes(patient_id) or public.is_linked_viewer(patient_id) or public.is_app_nakes() or public.is_app_admin())
+  );
+drop policy if exists support_notes_admin_update on public.patient_support_notes;
+create policy support_notes_admin_update on public.patient_support_notes for update to authenticated
+  using (public.is_app_admin() or (public.is_app_nakes() and public.has_valid_nakes_pin() and public.can_view_patient(patient_id)))
+  with check (public.is_app_admin() or (public.is_app_nakes() and public.has_valid_nakes_pin() and public.can_view_patient(patient_id)));
+drop policy if exists support_notes_delete_own on public.patient_support_notes;
+create policy support_notes_delete_own on public.patient_support_notes for delete to authenticated
+  using (
+    public.is_app_admin()
+    or (public.is_app_nakes() and public.has_valid_nakes_pin() and public.can_view_patient(patient_id))
+    or (not public.is_app_nakes() and author_id = auth.uid() and public.can_view_patient(patient_id))
+  );
+
+drop policy if exists communication_cards_select_scoped on public.communication_cards;
+create policy communication_cards_select_scoped on public.communication_cards for select to authenticated
+  using (public.can_view_patient(patient_id));
+drop policy if exists communication_cards_insert_linked on public.communication_cards;
+create policy communication_cards_insert_linked on public.communication_cards for insert to authenticated
+  with check (
+    created_by = auth.uid() and public.can_view_patient(patient_id)
+    and (not public.is_app_nakes() or public.has_valid_nakes_pin())
+    and (patient_id = auth.uid() or public.is_assigned_nakes(patient_id) or public.is_linked_viewer(patient_id) or public.is_app_nakes() or public.is_app_admin())
+  );
+drop policy if exists communication_cards_admin_update on public.communication_cards;
+create policy communication_cards_admin_update on public.communication_cards for update to authenticated
+  using (public.is_app_admin() or (public.is_app_nakes() and public.has_valid_nakes_pin() and public.can_view_patient(patient_id)))
+  with check (public.is_app_admin() or (public.is_app_nakes() and public.has_valid_nakes_pin() and public.can_view_patient(patient_id)));
+drop policy if exists communication_cards_delete_own on public.communication_cards;
+create policy communication_cards_delete_own on public.communication_cards for delete to authenticated
+  using (
+    public.is_app_admin()
+    or (public.is_app_nakes() and public.has_valid_nakes_pin() and public.can_view_patient(patient_id))
+    or (not public.is_app_nakes() and created_by = auth.uid() and public.can_view_patient(patient_id))
+  );
+
+-- Pemeriksaan/visit: akses lintas pasien untuk nakes aktif dengan PIN yang valid.
+drop policy if exists visits_select_scoped on public.visit_records;
+create policy visits_select_scoped on public.visit_records for select to authenticated
+  using (public.can_view_patient(patient_id));
+drop policy if exists visits_insert_nakes on public.visit_records;
+create policy visits_insert_nakes on public.visit_records for insert to authenticated
+  with check (public.has_valid_nakes_pin() and public.can_view_patient(patient_id) and (public.is_assigned_nakes(patient_id) or public.is_app_nakes() or public.is_app_admin()));
+drop policy if exists visits_update_nakes on public.visit_records;
+create policy visits_update_nakes on public.visit_records for update to authenticated
+  using (public.has_valid_nakes_pin() and public.can_view_patient(patient_id) and (public.is_assigned_nakes(patient_id) or public.is_app_nakes() or public.is_app_admin()))
+  with check (public.has_valid_nakes_pin() and public.can_view_patient(patient_id) and (public.is_assigned_nakes(patient_id) or public.is_app_nakes() or public.is_app_admin()));
+drop policy if exists visits_delete_nakes on public.visit_records;
+create policy visits_delete_nakes on public.visit_records for delete to authenticated
+  using (public.has_valid_nakes_pin() and public.can_view_patient(patient_id) and (public.is_assigned_nakes(patient_id) or public.is_app_nakes() or public.is_app_admin()));

@@ -26,6 +26,10 @@ var sgAdminData = {
   profiles: [], invitations: [], visits: [], entries: [],
   supportNotes: [], communicationCards: [], careTeam: [], links: []
 };
+function sgIsStaffUser() { return ['admin', 'nakes'].includes(cloudProfile?.role); }
+function sgIsAdminUser() { return cloudProfile?.role === 'admin'; }
+function sgIsNakesUser() { return cloudProfile?.role === 'nakes'; }
+function sgAdminLoginName(profile) { return profile?.email || 'Email login belum tersedia'; }
 var sgAdminPinUntil = 0;
 var sgAdminInviteToken = '';
 var sgAdminInviteDetails = null;
@@ -99,7 +103,7 @@ async function sgAdminFetchAll(table, orderColumn = 'created_at', ascending = fa
   return all;
 }
 async function loadAdminData(showToast = false) {
-  if (cloudProfile?.role !== 'admin' || !cloudEnabled || !cloudReady) return;
+  if (!sgIsStaffUser() || !cloudEnabled || !cloudReady) return;
   sgAdminData.loading = true;
   sgAdminData.error = '';
   try {
@@ -114,49 +118,51 @@ async function loadAdminData(showToast = false) {
       sgAdminFetchAll('patient_links', 'created_at', false)
     ]);
     Object.assign(sgAdminData, { profiles, invitations, visits, entries, supportNotes, communicationCards, careTeam, links, loaded: true });
-    if (showToast) toast('Seluruh data admin berhasil diperbarui dari Supabase.');
+    if (showToast) toast('Seluruh data layanan berhasil diperbarui dari Supabase.');
   } catch (error) {
     console.error('SiGinjal admin data load failed:', error);
     sgAdminData.error = error.message || 'Data admin gagal dimuat.';
     if (showToast) toast(sgAdminData.error, 'error');
   } finally {
     sgAdminData.loading = false;
-    if (cloudProfile?.role === 'admin' && currentPage.startsWith('admin-')) renderPage();
+    if (sgIsStaffUser() && currentPage.startsWith('admin-')) renderPage();
   }
 }
 
 setupNav = function() {
-  if (cloudProfile?.role !== 'admin') return sgBaseSetupNav();
+  if (!sgIsStaffUser()) return sgBaseSetupNav();
+  const nurseMode = sgIsNakesUser();
   const groups = [
-    { title: 'Administrasi', items: [
+    { title: nurseMode ? 'Pusat Perawatan' : 'Administrasi', items: [
       ['admin-dashboard', 'home', 'Ringkasan'],
-      ['admin-patients', 'users', 'Data Pasien']
+      ['admin-patients', 'users', 'Seluruh Pasien']
     ]},
     { title: 'Rekam Perawatan', items: [
       ['admin-visits', 'calendar', 'Pemeriksaan & Visit'],
-      ['admin-monitoring', 'clipboard', 'Catatan Harian'],
+      ['admin-monitoring', 'clipboard', 'Input Harian & ESAS'],
       ['admin-support', 'message', 'Pendampingan']
     ]},
-    { title: 'Pengelolaan Akses', items: [
-      ['admin-access', 'shield', 'Pengguna & Relasi']
+    { title: nurseMode ? 'Akun & Koordinasi' : 'Pengelolaan Akses', items: [
+      ['admin-access', 'shield', nurseMode ? 'Akun & Penugasan' : 'Pengguna & Relasi']
     ]}
   ];
   $('#navMain').innerHTML = groups.map(group => `<section class="nav-group"><div class="nav-group-title">${escapeHtml(group.title)}</div>${group.items.map(([id, icon, label]) => `<button class="nav-item nav-subitem" data-page="${id}">${ico(icon)}<span>${escapeHtml(label)}</span></button>`).join('')}</section>`).join('');
 };
 go = function(page) {
-  if (cloudProfile?.role !== 'admin') return sgBaseGo(page);
+  if (!sgIsStaffUser()) return sgBaseGo(page);
   const allowed = ['admin-dashboard','admin-patients','admin-visits','admin-monitoring','admin-support','admin-access'];
   currentPage = allowed.includes(page) ? page : 'admin-dashboard';
   renderPage();
   $$('.nav-item').forEach(button => button.classList.toggle('active', button.dataset.page === currentPage));
-  $('#topTitle').textContent = pageMeta[currentPage][0];
-  $('#topCaption').textContent = pageMeta[currentPage][1];
+  const nursePageTitles = {'admin-dashboard':'Ringkasan perawatan','admin-patients':'Seluruh data pasien','admin-visits':'Pemeriksaan & visit','admin-monitoring':'Input harian & ESAS','admin-support':'Pendampingan pasien','admin-access':'Akun & penugasan'};
+  $('#topTitle').textContent = sgIsNakesUser() ? nursePageTitles[currentPage] : pageMeta[currentPage][0];
+  $('#topCaption').textContent = sgIsNakesUser() ? 'Pusat kerja tenaga kesehatan · data langsung dari Supabase' : pageMeta[currentPage][1];
   $('#sidebar').classList.remove('open');
   $('#overlay').classList.remove('show');
   window.scrollTo({ top: 0, behavior: 'smooth' });
 };
 renderPage = function() {
-  if (cloudProfile?.role !== 'admin') return sgBaseRenderPage();
+  if (!sgIsStaffUser()) return sgBaseRenderPage();
   const routes = {
     'admin-dashboard': renderAdminDashboard,
     'admin-patients': renderAdminPatients,
@@ -168,10 +174,10 @@ renderPage = function() {
   $('#pageContent').innerHTML = routes[currentPage] ? routes[currentPage]() : renderAdminDashboard();
 };
 openApp = function(role = 'patient', user) {
-  const isAdmin = cloudProfile?.role === 'admin' || role === 'admin';
-  sgBaseOpenApp(isAdmin ? 'admin' : role, user);
-  if (isAdmin) {
-    currentRole = 'admin';
+  const staffRole = ['admin', 'nakes'].includes(cloudProfile?.role) ? cloudProfile.role : (['admin','nakes'].includes(role) ? role : null);
+  sgBaseOpenApp(staffRole || role, user);
+  if (staffRole) {
+    currentRole = staffRole;
     go('admin-dashboard');
     loadAdminData(false);
     renderPage();
@@ -180,12 +186,12 @@ openApp = function(role = 'patient', user) {
 
 function sgAdminConnectionNotice() {
   if (sgAdminData.error && sgAdminData.loaded) return `<div class="demo-banner">${ico('info')}<div><b>Gagal memperbarui data.</b> ${escapeHtml(sgAdminData.error)}. Data terakhir yang berhasil dimuat tetap ditampilkan.</div></div>`;
-  if (!cloudReady) return `<div class="demo-banner">${ico('info')}<div><b>Database belum terhubung.</b> Masuk menggunakan akun administrator untuk melihat data.</div></div>`;
-  return `<div class="cloud-status"><span class="dot"></span><span>Data operasional langsung dari Supabase · akses administrator</span><span class="sg-admin-last-sync">${sgAdminData.loaded ? 'Data termuat' : 'Memuat data'}</span></div>`;
+  if (!cloudReady) return `<div class="demo-banner">${ico('info')}<div><b>Database belum terhubung.</b> Masuk menggunakan akun perawat atau administrator untuk melihat data.</div></div>`;
+  return `<div class="cloud-status"><span class="dot"></span><span>Data operasional langsung dari Supabase · akses ${sgIsNakesUser() ? 'tenaga kesehatan' : 'administrator'}</span><span class="sg-admin-last-sync">${sgAdminData.loaded ? 'Data termuat' : 'Memuat data'}</span></div>`;
 }
 function renderAdminDashboard() {
   if (sgAdminData.loading && !sgAdminData.loaded) return `${sgAdminConnectionNotice()}<div class="sg-admin-loading"><span class="sg-admin-spinner"></span><b>Memuat data layanan</b><p>Mengambil profil, pemeriksaan, dan catatan dari Supabase.</p></div>`;
-  if (sgAdminData.error && !sgAdminData.loaded) return `${sgAdminHead('Administrasi', 'Ringkasan layanan', 'Data admin tidak dapat ditampilkan sebelum akses database berhasil diverifikasi.', sgAdminButton('refresh', 'Coba muat ulang', 'activity', 'primary'))}<div class="demo-banner">${ico('info')}<div><b>Gagal memuat data.</b> ${escapeHtml(sgAdminData.error)}. Pastikan SQL schema terbaru sudah dijalankan dan policy admin aktif.</div></div>`;
+  if (sgAdminData.error && !sgAdminData.loaded) return `${sgAdminHead('Pusat layanan', 'Ringkasan layanan', 'Data admin tidak dapat ditampilkan sebelum akses database berhasil diverifikasi.', sgAdminButton('refresh', 'Coba muat ulang', 'activity', 'primary'))}<div class="demo-banner">${ico('info')}<div><b>Gagal memuat data.</b> ${escapeHtml(sgAdminData.error)}. Pastikan SQL schema terbaru sudah dijalankan dan policy akses peran aktif.</div></div>`;
 
   const patients = sgAdminData.profiles.filter(p => p.role === 'patient');
   const activePatients = patients.filter(sgAdminIsActiveProfile);
@@ -202,11 +208,11 @@ function renderAdminDashboard() {
   const maxCount = Math.max(1, ...trend.map(d => d.count));
   const trendBars = trend.map(d => `<div class="sg-admin-bar-col"><div class="sg-admin-bar-value">${d.count || ''}</div><div class="sg-admin-bar-track"><i style="height:${d.count ? Math.max(8, d.count/maxCount*100) : 2}%"></i></div><span>${new Date(d.date+'T12:00:00').toLocaleDateString('id-ID',{weekday:'short'})}</span></div>`).join('');
   const nextVisit = [...scheduled].filter(v => v.visit_date >= today()).sort((a,b) => `${a.visit_date} ${a.visit_time||''}`.localeCompare(`${b.visit_date} ${b.visit_time||''}`))[0];
-  const adminActions = `${sgAdminButton('refresh', 'Perbarui data', 'activity', 'quiet')} ${sgAdminButton('admin-pin', 'Akses edit pemeriksaan', 'lock', 'primary')}`;
+  const adminActions = `${sgAdminButton('refresh', 'Perbarui data', 'activity', 'quiet')} ${sgAdminButton('admin-pin', 'Verifikasi PIN Nakes', 'lock', 'primary')}`;
 
   return `${sgAdminConnectionNotice()}
-    ${sgAdminHead('Pusat administrasi', 'Ringkasan layanan', 'Pantau data pasien, aktivitas pemantauan, pemeriksaan, dan keterhubungan tim pendamping.', adminActions)}
-    <section class="sg-admin-welcome"><div><span class="sg-admin-kicker">SISTEM PENDAMPINGAN GINJAL</span><h2>Seluruh layanan, dalam satu pandangan.</h2><p>Data diperbarui dari basis data SiGinjal. Gunakan ringkasan ini untuk melihat aktivitas dan menelusuri rekam perawatan.</p></div><div class="sg-admin-welcome-mark">${ico('activity')}</div><div class="sg-admin-welcome-foot"><span>Administrator</span><b>${escapeHtml(currentUser.name || 'Admin')}</b></div></section>
+    ${sgAdminHead(sgIsNakesUser() ? 'Pusat perawatan' : 'Pusat administrasi', sgIsNakesUser() ? 'Ringkasan perawatan' : 'Ringkasan layanan', 'Pantau seluruh data pasien, input harian, pemeriksaan, dan koordinasi pendampingan dari satu tempat.', adminActions)}
+    <section class="sg-admin-welcome"><div><span class="sg-admin-kicker">SISTEM PENDAMPINGAN GINJAL</span><h2>Seluruh data pasien, dalam satu pusat kerja.</h2><p>Telusuri semua pasien dan seluruh input yang tersimpan di SiGinjal, lalu lanjutkan ke pemeriksaan atau pendampingan tanpa berpindah akun.</p></div><div class="sg-admin-welcome-mark">${ico('activity')}</div><div class="sg-admin-welcome-foot"><span>${sgIsNakesUser() ? 'Tenaga kesehatan' : 'Administrator'}</span><b>${escapeHtml(currentUser.name || 'Pengguna')}</b></div></section>
     <section class="sg-admin-metrics">
       ${sgAdminMetric('users','Pasien aktif',activePatients.length,`${patients.length-activePatients.length} pasien diarsipkan`)}
       ${sgAdminMetric('stethoscope','Tenaga kesehatan',nakes.length,'Akun nakes aktif')}
@@ -237,15 +243,15 @@ function renderAdminPatients() {
   const activeCount = patients.filter(sgAdminIsActiveProfile).length;
   const pending = sgAdminData.invitations.filter(i => i.status === 'pending');
   const action = sgAdminButton('invite-new', 'Undang pasien', 'plus', 'primary');
-  return `${sgAdminConnectionNotice()}${sgAdminHead('Administrasi data', 'Data pasien', 'Kelola profil, identitas rekam medis, status perawatan, dan undangan pendaftaran.', action)}
+  return `${sgAdminConnectionNotice()}${sgAdminHead(sgIsNakesUser() ? 'Data layanan' : 'Administrasi data', 'Seluruh data pasien', 'Lihat profil lengkap, identitas akun login, status perawatan, seluruh input harian, riwayat visit, pendampingan, dan kartu komunikasi.', action)}
     <div class="sg-admin-list-summary"><div><b>${patients.length}</b><span>Total profil pasien</span></div><div><b>${activeCount}</b><span>Pasien aktif</span></div><div><b>${pending.length}</b><span>Undangan menunggu</span></div></div>
-    <section class="sg-admin-panel"><div class="sg-admin-panel-head"><div><span class="eyebrow">Basis data pasien</span><h3>Daftar pasien</h3><p>Profil pasien yang sudah memiliki akun SiGinjal.</p></div><div class="sg-admin-search">${ico('info')}<input type="search" placeholder="Cari nama, email, atau no. RM" data-sg-search="patients"></div></div>
-      <div class="sg-admin-table-wrap"><table class="sg-admin-table"><thead><tr><th>Pasien</th><th>No. rekam medis</th><th>Usia</th><th>Status perawatan</th><th>Akun</th><th></th></tr></thead><tbody>${patients.length ? patients.map(p=>`<tr data-sg-row="patients" data-search="${escapeHtml([p.full_name,p.email,p.medical_record_number,p.care_status].join(' ').toLowerCase())}"><td><div class="sg-admin-cell-person"><span class="sg-admin-avatar">${escapeHtml((p.full_name||'P').split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase())}</span><div><b>${escapeHtml(p.full_name||'Tanpa nama')}</b><small>${escapeHtml(p.email||'Email belum tersinkron')}</small></div></div></td><td>${escapeHtml(p.medical_record_number||'—')}</td><td>${p.age===null||p.age===undefined?'—':escapeHtml(p.age)} th</td><td>${escapeHtml(p.care_status||'Belum ditentukan')}</td><td>${p.is_active===false?sgAdminStatus('Diarsipkan'):sgAdminStatus('Aktif')}</td><td><div class="sg-admin-row-actions">${sgAdminButton('patient-edit','Edit','info','quiet',`data-id="${p.id}"`)}${sgAdminButton(p.is_active===false?'patient-restore':'patient-archive',p.is_active===false?'Pulihkan':'Arsipkan',p.is_active===false?'activity':'lock', 'quiet',`data-id="${p.id}"`)}</div></td></tr>`).join('') : sgAdminTableEmpty(6,'Belum ada profil pasien.')}</tbody></table></div>
-      <div class="sg-admin-table-foot">Akun terhubung ke Supabase Auth. Data pasien tidak dihapus permanen dari panel ini; gunakan arsip agar riwayat perawatan tetap terjaga.</div>
+    <section class="sg-admin-panel"><div class="sg-admin-panel-head"><div><span class="eyebrow">Basis data pasien</span><h3>Daftar seluruh pasien</h3><p>Termasuk data akun yang sudah terdaftar dan profil yang diarsipkan. Pilih “Lihat semua data” untuk membuka seluruh informasi yang diinput pasien.</p></div><div class="sg-admin-search">${ico('search')}<input type="search" placeholder="Cari nama, email login, atau no. RM" data-sg-search="patients"></div></div>
+      <div class="sg-admin-table-wrap"><table class="sg-admin-table"><thead><tr><th>Pasien</th><th>No. rekam medis</th><th>Usia</th><th>Status perawatan</th><th>Email / ID login</th><th>Akun</th><th></th></tr></thead><tbody>${patients.length ? patients.map(p=>`<tr data-sg-row="patients" data-search="${escapeHtml([p.full_name,p.email,p.medical_record_number,p.care_status,p.address].join(' ').toLowerCase())}"><td><div class="sg-admin-cell-person"><span class="sg-admin-avatar">${escapeHtml((p.full_name||'P').split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase())}</span><div><b>${escapeHtml(p.full_name||'Tanpa nama')}</b><small>${escapeHtml(p.gender||'Jenis kelamin belum diisi')} · ${sgAdminDate(p.created_at)}</small></div></div></td><td>${escapeHtml(p.medical_record_number||'—')}</td><td>${p.age===null||p.age===undefined?'—':escapeHtml(p.age)} th</td><td>${escapeHtml(p.care_status||'Belum ditentukan')}</td><td><span class="sg-admin-login-id">${escapeHtml(sgAdminLoginName(p))}</span></td><td>${p.is_active===false?sgAdminStatus('Diarsipkan'):sgAdminStatus('Aktif')}</td><td><div class="sg-admin-row-actions">${sgAdminButton('patient-view','Lihat semua data','info','primary',`data-id="${p.id}"`)}${sgAdminButton('patient-edit','Edit profil','edit','quiet',`data-id="${p.id}"`)}${sgIsAdminUser()?sgAdminButton(p.is_active===false?'patient-restore':'patient-archive',p.is_active===false?'Pulihkan':'Arsipkan',p.is_active===false?'activity':'lock','quiet',`data-id="${p.id}"`):''}</div></td></tr>`).join('') : sgAdminTableEmpty(7,'Belum ada profil pasien.')}</tbody></table></div>
+      <div class="sg-admin-table-foot">Email merupakan identitas login saat ini. Kata sandi tidak ditampilkan atau disimpan dalam dashboard; gunakan tautan reset password pada detail akun. Nakes dapat mengelola data klinis, tetapi perubahan role dan status akun tetap menjadi kewenangan administrator.</div>
     </section>
-    <section class="sg-admin-panel sg-admin-section-gap"><div class="sg-admin-panel-head"><div><span class="eyebrow">Pendaftaran akun</span><h3>Undangan pasien</h3><p>Undangan menghasilkan tautan pendaftaran pribadi yang dapat dikirimkan kepada pasien.</p></div></div>
+    <section class="sg-admin-panel sg-admin-section-gap"><div class="sg-admin-panel-head"><div><span class="eyebrow">Pendaftaran akun</span><h3>Undangan pasien</h3><p>Buat akun pasien melalui tautan undangan yang terikat dengan email tujuan.</p></div></div>
       <div class="sg-admin-table-wrap"><table class="sg-admin-table"><thead><tr><th>Nama</th><th>Email tujuan</th><th>Dibuat</th><th>Status</th><th></th></tr></thead><tbody>${sgAdminData.invitations.length ? sgAdminData.invitations.map(i=>`<tr><td><b>${escapeHtml(i.full_name)}</b></td><td>${escapeHtml(i.email)}</td><td>${sgAdminDate(i.created_at)}</td><td>${sgAdminStatus(i.status)}</td><td><div class="sg-admin-row-actions">${i.status==='pending'?sgAdminButton('invite-copy','Salin tautan','copy','quiet',`data-id="${i.id}"`):''}${i.status==='pending'?sgAdminButton('invite-cancel','Batalkan','trash','quiet',`data-id="${i.id}"`):''}</div></td></tr>`).join('') : sgAdminTableEmpty(5,'Belum ada undangan pasien.')}</tbody></table></div>
-      <div class="sg-admin-table-foot">Pasien membuat kata sandinya sendiri melalui tautan undangan. Dashboard tidak menyimpan atau mengirim kata sandi.</div>
+      <div class="sg-admin-table-foot">Pasien menetapkan kata sandinya sendiri saat membuat akun. Jangan mengirim atau mencatat kata sandi melalui dashboard.</div>
     </section>`;
 }
 
@@ -283,19 +289,94 @@ function renderAdminSupport() {
 }
 
 function renderAdminAccess() {
-  const staff = sgAdminData.profiles.filter(p => ['patient','nakes','family'].includes(p.role));
+  const staff = sgAdminData.profiles.filter(p => ['patient','nakes','family'].includes(p.role)).sort((a,b)=>(a.role||'').localeCompare(b.role||'') || (a.full_name||'').localeCompare(b.full_name||'', 'id'));
   const assignments = [...sgAdminData.careTeam].sort((a,b)=>String(b.assigned_at).localeCompare(String(a.assigned_at)));
   const links = [...sgAdminData.links].sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)));
-  return `${sgAdminConnectionNotice()}${sgAdminHead('Pengelolaan akses', 'Pengguna & relasi', 'Atur peran pengguna, penugasan tenaga kesehatan, dan hubungan akun keluarga dengan pasien.', '')}
-    <section class="sg-admin-panel"><div class="sg-admin-panel-head"><div><span class="eyebrow">Pengguna terdaftar</span><h3>Akun & peran pengguna</h3><p>Kelola peran pasien, tenaga kesehatan, dan keluarga. Akun Auth dibuat melalui proses pendaftaran tepercaya.</p></div></div>
-      <div class="sg-admin-table-wrap"><table class="sg-admin-table"><thead><tr><th>Nama pengguna</th><th>Email</th><th>Peran</th><th>Status akun</th><th></th></tr></thead><tbody>${staff.length?staff.map(p=>`<tr><td><b>${escapeHtml(p.full_name||'Tanpa nama')}</b></td><td>${escapeHtml(p.email||'—')}</td><td>${escapeHtml(p.role==='nakes'?'Tenaga kesehatan':p.role==='family'?'Keluarga':'Pasien')}</td><td>${p.is_active===false?sgAdminStatus('Diarsipkan'):sgAdminStatus('Aktif')}</td><td><div class="sg-admin-row-actions">${sgAdminButton('role-edit','Ubah peran','info','quiet',`data-id="${p.id}"`)}${sgAdminButton(p.is_active===false?'user-restore':'user-archive',p.is_active===false?'Aktifkan':'Nonaktifkan',p.is_active===false?'activity':'lock','quiet',`data-id="${p.id}"`)}</div></td></tr>`).join(''):sgAdminTableEmpty(5,'Belum ada akun pengguna.')}</tbody></table></div>
+  const patients = sgAdminData.profiles.filter(p=>p.role==='patient').length;
+  const nurses = sgAdminData.profiles.filter(p=>p.role==='nakes').length;
+  return `${sgAdminConnectionNotice()}${sgAdminHead(sgIsNakesUser() ? 'Akun & koordinasi' : 'Pengelolaan akses', 'Akun pengguna & relasi', 'Identitas akun pasien dan tenaga kesehatan, email login, status akun, penugasan, serta akses keluarga.', '')}
+    <div class="sg-admin-list-summary"><div><b>${patients}</b><span>Akun pasien</span></div><div><b>${nurses}</b><span>Akun perawat / nakes</span></div><div><b>${assignments.filter(a=>a.active).length}</b><span>Penugasan aktif</span></div></div>
+    <section class="sg-admin-panel"><div class="sg-admin-panel-head"><div><span class="eyebrow">Pengguna terdaftar</span><h3>Daftar akun pasien & perawat</h3><p>Nama akun, email/ID login, UUID akun, role, dan status pendaftaran. Pilih detail untuk informasi akun atau kirim tautan reset password.</p></div><div class="sg-admin-search">${ico('search')}<input type="search" placeholder="Cari nama, email, atau ID login" data-sg-search="accounts"></div></div>
+      <div class="sg-admin-table-wrap"><table class="sg-admin-table"><thead><tr><th>Nama pengguna</th><th>Email / ID login</th><th>Peran</th><th>Status akun</th><th>Dibuat</th><th></th></tr></thead><tbody>${staff.length?staff.map(p=>`<tr data-sg-row="accounts" data-search="${escapeHtml([p.full_name,p.email,p.role,p.id].join(' ').toLowerCase())}"><td><b>${escapeHtml(p.full_name||'Tanpa nama')}</b><small class="sg-admin-id">ID: ${escapeHtml(p.id)}</small></td><td><span class="sg-admin-login-id">${escapeHtml(sgAdminLoginName(p))}</span></td><td>${escapeHtml(p.role==='nakes'?'Tenaga kesehatan':p.role==='family'?'Keluarga':'Pasien')}</td><td>${p.is_active===false?sgAdminStatus('Diarsipkan'):sgAdminStatus('Aktif')}</td><td>${sgAdminDate(p.created_at)}</td><td><div class="sg-admin-row-actions">${sgAdminButton('account-view','Detail','info','primary',`data-id="${p.id}"`)}${sgAdminButton('password-reset','Reset password','mail','quiet',`data-id="${p.id}"`)}${sgIsAdminUser()?`${sgAdminButton('role-edit','Ubah peran','edit','quiet',`data-id="${p.id}"`)}${sgAdminButton(p.is_active===false?'user-restore':'user-archive',p.is_active===false?'Aktifkan':'Nonaktifkan',p.is_active===false?'activity':'lock','quiet',`data-id="${p.id}"`)}`:''}</div></td></tr>`).join(''):sgAdminTableEmpty(6,'Belum ada akun pengguna.')}</tbody></table></div>
+      <div class="sg-admin-table-foot">Aplikasi menggunakan email sebagai username/ID login. Supabase tidak menyediakan kata sandi asli untuk dibaca karena kata sandi disimpan sebagai hash. Tombol reset hanya mengirim tautan pemulihan ke email pemilik akun. Pengaturan role dan penonaktifan akun tetap khusus administrator.</div>
     </section>
-    <section class="sg-admin-panel sg-admin-section-gap"><div class="sg-admin-panel-head"><div><span class="eyebrow">Tim perawatan</span><h3>Penugasan tenaga kesehatan</h3><p>Database membatasi satu penugasan nakes aktif untuk satu pasien dan sebaliknya.</p></div>${sgAdminButton('team-new','Tambah penugasan','plus','primary')}</div>
-      <div class="sg-admin-table-wrap"><table class="sg-admin-table"><thead><tr><th>Pasien</th><th>Tenaga kesehatan</th><th>Tanggal ditugaskan</th><th>Status</th><th></th></tr></thead><tbody>${assignments.length?assignments.map(a=>`<tr><td>${escapeHtml(sgAdminPatientName(a.patient_id))}</td><td>${escapeHtml(sgAdminUserName(a.professional_id))}</td><td>${sgAdminDate(a.assigned_at)}</td><td>${a.active?sgAdminStatus('Aktif'):sgAdminStatus('Nonaktif')}</td><td><div class="sg-admin-row-actions">${sgAdminButton('team-toggle',a.active?'Nonaktifkan':'Aktifkan',a.active?'lock':'activity','quiet',`data-id="${a.id}"`)}${sgAdminButton('team-delete','Hapus','trash','quiet',`data-id="${a.id}"`)}</div></td></tr>`).join(''):sgAdminTableEmpty(5,'Belum ada penugasan nakes.')}</tbody></table></div>
+    <section class="sg-admin-panel sg-admin-section-gap"><div class="sg-admin-panel-head"><div><span class="eyebrow">Tim perawatan</span><h3>Penugasan tenaga kesehatan</h3><p>Penugasan menunjukkan nakes penanggung jawab utama. Hak akses dashboard nakes tetap mencakup seluruh pasien sesuai kebijakan pusat perawatan.</p></div>${sgAdminButton('team-new','Tambah penugasan','plus','primary')}</div>
+      <div class="sg-admin-table-wrap"><table class="sg-admin-table"><thead><tr><th>Pasien</th><th>Tenaga kesehatan</th><th>Email nakes</th><th>Tanggal ditugaskan</th><th>Status</th><th></th></tr></thead><tbody>${assignments.length?assignments.map(a=>{const n=sgAdminData.profiles.find(p=>p.id===a.professional_id);return `<tr><td>${escapeHtml(sgAdminPatientName(a.patient_id))}</td><td>${escapeHtml(sgAdminUserName(a.professional_id))}</td><td>${escapeHtml(n?.email||'—')}</td><td>${sgAdminDate(a.assigned_at)}</td><td>${a.active?sgAdminStatus('Aktif'):sgAdminStatus('Nonaktif')}</td><td><div class="sg-admin-row-actions">${sgAdminButton('team-toggle',a.active?'Nonaktifkan':'Aktifkan',a.active?'lock':'activity','quiet',`data-id="${a.id}"`)}${sgAdminButton('team-delete','Hapus','trash','quiet',`data-id="${a.id}"`)}</div></td></tr>`}).join(''):sgAdminTableEmpty(6,'Belum ada penugasan nakes.')}</tbody></table></div>
     </section>
     <section class="sg-admin-panel sg-admin-section-gap"><div class="sg-admin-panel-head"><div><span class="eyebrow">Akses keluarga</span><h3>Relasi pasien & keluarga</h3><p>Kelola akses akun keluarga berdasarkan persetujuan dan verifikasi.</p></div>${sgAdminButton('link-new','Hubungkan keluarga','plus','primary')}</div>
-      <div class="sg-admin-table-wrap"><table class="sg-admin-table"><thead><tr><th>Pasien</th><th>Akun keluarga</th><th>Hubungan</th><th>Status</th><th></th></tr></thead><tbody>${links.length?links.map(l=>`<tr><td>${escapeHtml(sgAdminPatientName(l.patient_id))}</td><td>${escapeHtml(sgAdminUserName(l.viewer_id))}</td><td>${escapeHtml(l.relationship)}</td><td>${sgAdminStatus(l.status)}</td><td><div class="sg-admin-row-actions">${sgAdminButton('link-toggle','Ubah status','info','quiet',`data-id="${l.id}"`)}${sgAdminButton('link-delete','Hapus','trash','quiet',`data-id="${l.id}"`)}</div></td></tr>`).join(''):sgAdminTableEmpty(5,'Belum ada relasi keluarga.')}</tbody></table></div>
+      <div class="sg-admin-table-wrap"><table class="sg-admin-table"><thead><tr><th>Pasien</th><th>Akun keluarga</th><th>Email keluarga</th><th>Hubungan</th><th>Status</th><th></th></tr></thead><tbody>${links.length?links.map(l=>{const f=sgAdminData.profiles.find(p=>p.id===l.viewer_id);return `<tr><td>${escapeHtml(sgAdminPatientName(l.patient_id))}</td><td>${escapeHtml(sgAdminUserName(l.viewer_id))}</td><td>${escapeHtml(f?.email||'—')}</td><td>${escapeHtml(l.relationship)}</td><td>${sgAdminStatus(l.status)}</td><td><div class="sg-admin-row-actions">${sgAdminButton('link-toggle','Ubah status','info','quiet',`data-id="${l.id}"`)}${sgAdminButton('link-delete','Hapus','trash','quiet',`data-id="${l.id}"`)}</div></td></tr>`}).join(''):sgAdminTableEmpty(6,'Belum ada relasi keluarga.')}</tbody></table></div>
     </section>`;
+}
+
+function sgAdminValue(label, value) {
+  const display = value === null || value === undefined || value === '' ? '—' : value;
+  return `<div class="sg-admin-detail-item"><span>${escapeHtml(label)}</span><b>${escapeHtml(String(display))}</b></div>`;
+}
+function sgAdminJson(value) {
+  if (value === null || value === undefined || value === '') return '—';
+  if (Array.isArray(value)) return value.length ? value.map(x=>String(x)).join(', ') : 'Tidak ada';
+  if (typeof value === 'object') return Object.entries(value).map(([k,v])=>`${k}: ${v}`).join(' · ') || '—';
+  return String(value);
+}
+function sgAdminRecordDetails(title, date, body) {
+  return `<details class="sg-admin-record"><summary><b>${escapeHtml(title)}</b><span>${escapeHtml(date||'')}</span></summary><div class="sg-admin-record-body">${body}</div></details>`;
+}
+function openAdminPatientDetails(id) {
+  const p=sgAdminData.profiles.find(x=>x.id===id && x.role==='patient');
+  if(!p)return;
+  const entries=[...sgAdminData.entries].filter(x=>x.patient_id===id).sort((a,b)=>String(b.entry_date).localeCompare(String(a.entry_date)));
+  const visits=[...sgAdminData.visits].filter(x=>x.patient_id===id).sort((a,b)=>`${b.visit_date} ${b.visit_time||''}`.localeCompare(`${a.visit_date} ${a.visit_time||''}`));
+  const notes=[...sgAdminData.supportNotes].filter(x=>x.patient_id===id).sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)));
+  const cards=[...sgAdminData.communicationCards].filter(x=>x.patient_id===id).sort((a,b)=>String(b.card_date).localeCompare(String(a.card_date)));
+  const teams=sgAdminData.careTeam.filter(x=>x.patient_id===id);
+  const family=sgAdminData.links.filter(x=>x.patient_id===id);
+  const initials=(p.full_name||'P').split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase();
+  const profileBlock=`<section class="sg-admin-detail-section"><div class="sg-admin-detail-person"><span class="sg-admin-avatar">${escapeHtml(initials)}</span><div><h3>${escapeHtml(p.full_name||'Tanpa nama')}</h3><p>${escapeHtml(p.medical_record_number||'No. rekam medis belum diisi')} · ${p.is_active===false?'Akun diarsipkan':'Akun aktif'}</p></div></div><div class="sg-admin-detail-grid">${sgAdminValue('Email / username login',sgAdminLoginName(p))}${sgAdminValue('ID akun Supabase',p.id)}${sgAdminValue('Usia',p.age===null||p.age===undefined?'—':`${p.age} tahun`)}${sgAdminValue('Jenis kelamin',p.gender)}${sgAdminValue('Status perawatan',p.care_status)}${sgAdminValue('Berat kering',p.dry_weight_kg===null||p.dry_weight_kg===undefined?'—':`${p.dry_weight_kg} kg`)}${sgAdminValue('Batas cairan',p.fluid_limit_ml===null||p.fluid_limit_ml===undefined?'—':`${p.fluid_limit_ml} ml`)}${sgAdminValue('Alamat',p.address)}${sgAdminValue('Dibuat',sgAdminDate(p.created_at))}${sgAdminValue('Terakhir diperbarui',sgAdminDate(p.updated_at))}</div><div class="sg-admin-account-security"><div><b>Kata sandi akun</b><span>Tidak dapat dilihat atau diambil dari Supabase. Kirim tautan reset ke email pasien untuk membuat kata sandi baru.</span></div>${sgAdminButton('password-reset','Kirim tautan reset','mail','primary',`data-id="${p.id}"`)}</div></section>`;
+  const entriesBlock=entries.length?entries.map(e=>{
+    const scores=Object.entries(e.scores||{}).map(([k,v])=>`${k}: ${v}/10`).join(' · ')||'Belum ada skor';
+    const body=`<div class="sg-admin-detail-grid">${sgAdminValue('Skor ESAS',scores)}${sgAdminValue('Tanda perhatian',(e.flags||[]).join(', ')||'Tidak ada')}${sgAdminValue('Checklist',(e.checks||[]).join(', ')||'Tidak ada')}${sgAdminValue('Status dialisis',e.dialysis_status)}${sgAdminValue('Tingkat bengkak',e.swelling_level)}${sgAdminValue('Berat badan',e.weight_kg===null||e.weight_kg===undefined?'—':`${e.weight_kg} kg`)}${sgAdminValue('Asupan cairan',e.fluid_ml===null||e.fluid_ml===undefined?'—':`${e.fluid_ml} ml`)}${sgAdminValue('Durasi tidur',e.sleep_hours===null||e.sleep_hours===undefined?'—':`${e.sleep_hours} jam`)}${sgAdminValue('Diinput',sgAdminDate(e.created_at))}${sgAdminValue('Diperbarui',sgAdminDate(e.updated_at))}</div><div class="sg-admin-detail-text"><span>Keluhan tambahan</span><p>${escapeHtml(e.complaint||'Tidak ada keluhan tambahan yang ditulis.')}</p></div>`;
+    return sgAdminRecordDetails(`Catatan harian · ${scores}`,sgAdminDate(e.entry_date),body);
+  }).join(''):sgAdminEmpty('Belum ada catatan harian','Belum ada input harian yang tersimpan untuk pasien ini.');
+  const visitsBlock=visits.length?visits.map(v=>{const body=`<div class="sg-admin-detail-grid">${sgAdminValue('Jenis pemeriksaan',v.visit_type)}${sgAdminValue('Status',v.status)}${sgAdminValue('Waktu',sgAdminTime(v.visit_time))}${sgAdminValue('Lokasi',v.location)}${sgAdminValue('Tenaga kesehatan',v.nakes_name)}${sgAdminValue('Persiapan',`${v.preparation?.done??0} dari ${v.preparation?.total??0}`)}${sgAdminValue('Tanda vital',sgAdminJson(v.vitals))}${sgAdminValue('Dibuat',sgAdminDate(v.created_at))}</div><div class="sg-admin-detail-text"><span>Catatan pemeriksaan</span><p>${escapeHtml(v.note||'—')}</p><span>Hasil pemeriksaan</span><p>${escapeHtml(v.result||'—')}</p><span>Tindak lanjut</span><p>${escapeHtml(v.followup||'—')}</p></div>`;return sgAdminRecordDetails(v.visit_type,`${sgAdminDate(v.visit_date)} · ${v.status}`,body);}).join(''):sgAdminEmpty('Belum ada pemeriksaan','Belum ada jadwal atau hasil visit untuk pasien ini.');
+  const notesBlock=notes.length?notes.map(n=>sgAdminRecordDetails(n.section_key,`${sgAdminDate(n.created_at)} · ${sgAdminUserName(n.author_id)}`,`<div class="sg-admin-detail-text"><p>${escapeHtml(n.body)}</p></div>`)).join(''):sgAdminEmpty('Belum ada catatan pendampingan','Catatan tim pendamping akan muncul di bagian ini.');
+  const cardsBlock=cards.length?cards.map(c=>{const body=`<div class="sg-admin-detail-text"><span>Hal yang paling mengganggu</span><p>${escapeHtml(c.main_concern||'—')}</p><span>Pertanyaan untuk tenaga kesehatan</span><p>${escapeHtml(c.questions||'—')}</p><span>Dukungan yang dibutuhkan</span><p>${escapeHtml(c.support_needed||'—')}</p><span>Dibuat oleh</span><p>${escapeHtml(sgAdminUserName(c.created_by))}</p></div>`;return sgAdminRecordDetails(c.patient_name||'Kartu komunikasi',sgAdminDate(c.card_date),body);}).join(''):sgAdminEmpty('Belum ada kartu komunikasi','Belum ada pertanyaan atau kebutuhan dukungan yang disimpan.');
+  const teamBlock=teams.length?teams.map(t=>{const n=sgAdminData.profiles.find(x=>x.id===t.professional_id);return `<div class="sg-admin-relation-row"><b>${escapeHtml(n?.full_name||'Nakes tidak ditemukan')}</b><span>${escapeHtml(n?.email||'Email tidak tersedia')}</span>${t.active?sgAdminStatus('Aktif'):sgAdminStatus('Nonaktif')}</div>`;}).join(''):sgAdminEmpty('Belum ada penugasan','Belum ada nakes penanggung jawab utama yang ditetapkan.');
+  const familyBlock=family.length?family.map(l=>{const f=sgAdminData.profiles.find(x=>x.id===l.viewer_id);return `<div class="sg-admin-relation-row"><b>${escapeHtml(f?.full_name||'Akun keluarga')}</b><span>${escapeHtml(f?.email||'Email tidak tersedia')} · ${escapeHtml(l.relationship)}</span>${sgAdminStatus(l.status)}</div>`;}).join(''):sgAdminEmpty('Belum ada relasi keluarga','Tidak ada akun keluarga yang ditautkan.');
+  const content=`${sgAdminModalHead('Rekam pasien lengkap','Seluruh data pasien',`Satu tampilan untuk profil, akun, seluruh input pasien, rekam pemeriksaan, dan koordinasi perawatan.`)}<div class="sg-admin-patient-detail">${profileBlock}<section class="sg-admin-detail-section"><div class="sg-admin-detail-section-head"><div><h3>Input harian & ESAS</h3><p>${entries.length} catatan tersimpan · nilai yang dilaporkan pasien</p></div><span class="sg-admin-count">${entries.length}</span></div>${entriesBlock}</section><section class="sg-admin-detail-section"><div class="sg-admin-detail-section-head"><div><h3>Pemeriksaan & visit</h3><p>${visits.length} rekam pemeriksaan, tanda vital, hasil, dan tindak lanjut</p></div><span class="sg-admin-count">${visits.length}</span></div>${visitsBlock}</section><section class="sg-admin-detail-section"><div class="sg-admin-detail-section-head"><div><h3>Catatan pendampingan</h3><p>${notes.length} catatan dari pasien dan tim pendamping</p></div><span class="sg-admin-count">${notes.length}</span></div>${notesBlock}</section><section class="sg-admin-detail-section"><div class="sg-admin-detail-section-head"><div><h3>Kartu komunikasi</h3><p>${cards.length} kartu konsultasi dan kebutuhan dukungan</p></div><span class="sg-admin-count">${cards.length}</span></div>${cardsBlock}</section><section class="sg-admin-detail-section"><div class="sg-admin-detail-section-head"><div><h3>Koordinasi perawatan</h3><p>Penanggung jawab utama dan relasi keluarga</p></div></div><h4>Nakes penanggung jawab</h4>${teamBlock}<h4>Akses keluarga</h4>${familyBlock}</section></div><div class="form-footer"><button type="button" class="btn secondary" data-sga-close>Tutup</button>${sgAdminButton('patient-edit','Edit profil','edit','quiet',`data-id="${p.id}"`)}</div>`;
+  sgAdminModal(content,true);
+}
+function openAdminAccountDetails(id) {
+  const p=sgAdminData.profiles.find(x=>x.id===id);
+  if(!p)return;
+  if(p.role==='patient'){openAdminPatientDetails(id);return;}
+  const assignments=sgAdminData.careTeam.filter(x=>x.professional_id===id);
+  const patients=assignments.map(x=>sgAdminData.profiles.find(y=>y.id===x.patient_id)).filter(Boolean);
+  const label=p.role==='nakes'?'Tenaga kesehatan':'Keluarga';
+  const content=`${sgAdminModalHead('Detail akun',p.full_name||'Pengguna',`Informasi identitas login dan status akun ${label.toLowerCase()}.`)}<div class="sg-admin-detail-section"><div class="sg-admin-detail-grid">${sgAdminValue('Nama akun',p.full_name)}${sgAdminValue('Peran',label)}${sgAdminValue('Email / username login',sgAdminLoginName(p))}${sgAdminValue('ID akun Supabase',p.id)}${sgAdminValue('Status akun',p.is_active===false?'Diarsipkan':'Aktif')}${sgAdminValue('Dibuat',sgAdminDate(p.created_at))}${sgAdminValue('Terakhir diperbarui',sgAdminDate(p.updated_at))}</div><div class="sg-admin-account-security"><div><b>Kata sandi akun</b><span>Kata sandi asli tidak dapat dilihat. Tautan reset dikirim langsung ke email pemilik akun.</span></div>${sgAdminButton('password-reset','Kirim tautan reset','mail','primary',`data-id="${p.id}"`)}</div></div><section class="sg-admin-detail-section"><h3>Penugasan pasien</h3>${patients.length?patients.map(x=>`<div class="sg-admin-relation-row"><b>${escapeHtml(x.full_name||'Pasien')}</b><span>${escapeHtml(x.medical_record_number||'No. RM belum diisi')} · ${escapeHtml(sgAdminLoginName(x))}</span>${sgAdminStatus(assignments.find(a=>a.patient_id===x.id)?.active?'Aktif':'Nonaktif')}</div>`).join(''):sgAdminEmpty('Belum ada penugasan utama','Perawat tetap dapat melihat seluruh data pasien melalui Pusat Perawatan.')}</section><div class="form-footer"><button type="button" class="btn secondary" data-sga-close>Tutup</button></div>`;
+  sgAdminModal(content,true);
+}
+async function sgAdminSendPasswordReset(id) {
+  const p=sgAdminData.profiles.find(x=>x.id===id);
+  if(!p?.email){toast('Email akun belum tersedia. Sinkronkan email profil dari Supabase Auth terlebih dahulu.','error');return;}
+  if(!confirm(`Kirim tautan reset kata sandi ke ${p.email}? Tautan hanya dikirim melalui email dan tidak menampilkan kata sandi lama.`))return;
+  try {
+    const redirectTo = `${location.origin}${location.pathname}`;
+    const {error}=await supabaseClient.auth.resetPasswordForEmail(p.email,{redirectTo});
+    if(error)throw error;
+    toast(`Tautan reset password dikirim ke ${p.email}.`);
+  } catch(error) { console.error(error);toast(error.message||'Tautan reset gagal dikirim.','error'); }
+}
+function sgAdminOpenPasswordRecovery() {
+  sgAdminModal(`${sgAdminModalHead('Keamanan akun','Buat kata sandi baru','Masukkan kata sandi baru untuk menyelesaikan proses pemulihan akun.')}
+    <form id="sgPasswordRecoveryForm"><div class="field"><label>Kata sandi baru</label><input type="password" name="password" minlength="8" autocomplete="new-password" required placeholder="Minimal 8 karakter"></div><div class="field"><label>Ulangi kata sandi baru</label><input type="password" name="confirm_password" minlength="8" autocomplete="new-password" required placeholder="Ketik ulang kata sandi"></div><div class="sg-admin-modal-note">Kata sandi baru hanya dikirim ke Supabase Auth melalui sesi pemulihan yang valid.</div><div class="form-footer"><button type="submit" class="btn">Simpan kata sandi baru</button></div></form>`,false);
+  const form=$('#sgPasswordRecoveryForm');
+  form?.addEventListener('submit',async e=>{
+    e.preventDefault();const data=new FormData(form);const password=String(data.get('password')||'');
+    if(password!==String(data.get('confirm_password')||'')){toast('Konfirmasi kata sandi tidak sama.','error');return;}
+    const button=form.querySelector('button[type=submit]');button.disabled=true;
+    try{const {error}=await supabaseClient.auth.updateUser({password});if(error)throw error;$('#modalRoot').innerHTML='';toast('Kata sandi berhasil diperbarui.');}
+    catch(error){toast(error.message||'Kata sandi gagal diperbarui.','error');button.disabled=false;}
+  });
 }
 
 function sgAdminModal(content, wide = false) {
@@ -314,7 +395,7 @@ function openAdminInviteModal() {
       <div class="field"><label>Jenis kelamin</label><select name="gender"><option value="">Belum diisi</option><option>Perempuan</option><option>Laki-laki</option></select></div>
       <div class="field"><label>No. rekam medis</label><input name="medical_record_number" placeholder="Opsional"></div>
       <div class="field"><label>Status perawatan</label><select name="care_status"><option>Belum ditentukan</option><option>Hemodialisa</option><option>CAPD</option><option>Tanpa cuci darah</option></select></div>
-    </div><div class="sg-admin-modal-note">Tautan undangan berlaku sampai pasien menyelesaikan pendaftaran atau administrator membatalkannya. Jangan bagikan tautan kepada orang yang tidak berwenang.</div><div class="form-footer"><button type="button" class="btn secondary" data-sga-close>Batal</button><button type="submit" class="btn">Buat undangan →</button></div></form>`);
+    </div><div class="sg-admin-modal-note">Tautan undangan berlaku sampai pasien menyelesaikan pendaftaran atau pengelola layanan membatalkannya. Jangan bagikan tautan kepada orang yang tidak berwenang.</div><div class="form-footer"><button type="button" class="btn secondary" data-sga-close>Batal</button><button type="submit" class="btn">Buat undangan →</button></div></form>`);
 }
 function openAdminPatientEdit(id) {
   const p = sgAdminData.profiles.find(x=>x.id===id);
@@ -335,7 +416,7 @@ function openAdminPatientEdit(id) {
 async function ensureAdminPin() {
   if (sgAdminPinUntil > Date.now()) return true;
   return new Promise(resolve => {
-    sgAdminModal(`${sgAdminModalHead('Konfirmasi akses klinis','Verifikasi PIN Nakes','Perubahan data pemeriksaan memerlukan PIN yang sudah disetel untuk akun administrator.')}
+    sgAdminModal(`${sgAdminModalHead('Konfirmasi akses klinis','Verifikasi PIN Nakes','Perubahan profil pasien, rekam klinis, penugasan, dan relasi memerlukan PIN pada akun nakes atau administrator.')}
       <form id="sgAdminPinForm"><div class="field"><label>PIN Nakes</label><input name="pin" type="password" inputmode="numeric" autocomplete="one-time-code" required autofocus placeholder="Masukkan PIN"></div><div class="sg-admin-modal-note">Verifikasi berlaku sementara sesuai masa grant yang ditetapkan database.</div><div class="form-footer"><button type="button" class="btn secondary" id="sgAdminPinCancel">Batal</button><button type="submit" class="btn">Verifikasi</button></div></form>`);
     $('#sgAdminPinCancel').onclick = () => { $('#modalRoot').innerHTML=''; resolve(false); };
     $('#sgAdminPinForm').onsubmit = async e => {
@@ -344,7 +425,7 @@ async function ensureAdminPin() {
         const {data,error}=await supabaseClient.rpc('verify_nakes_pin',{p_pin:new FormData(e.currentTarget).get('pin')});
         if(error) throw error;
         if(data!==true) throw new Error('PIN tidak sesuai atau belum disetel.');
-        sgAdminPinUntil=Date.now()+9*60*1000; $('#modalRoot').innerHTML=''; toast('Akses edit pemeriksaan berhasil diverifikasi.'); resolve(true);
+        sgAdminPinUntil=Date.now()+9*60*1000; $('#modalRoot').innerHTML=''; toast('PIN Nakes berhasil diverifikasi.'); resolve(true);
       } catch(err) { toast(err.message||'Verifikasi PIN gagal.','error'); button.disabled=false; }
     };
   });
@@ -396,7 +477,7 @@ function openAdminEntryEditor(id) {
       <div class="field"><label>Total cairan (ml)</label><input type="number" name="fluid_ml" value="${e.fluid_ml??''}"></div>
       <div class="field"><label>Durasi tidur (jam)</label><input type="number" step="0.1" name="sleep_hours" value="${e.sleep_hours??''}"></div>
       <div class="field full"><label>Keluhan tambahan</label><textarea name="complaint">${escapeHtml(e.complaint||'')}</textarea></div>
-    </div><div class="sg-admin-modal-note">Catatan yang dibuat administrator harus mencerminkan informasi yang benar-benar disampaikan atau didokumentasikan. Jangan mengisi nilai klinis berdasarkan perkiraan.</div><div class="form-footer"><button type="button" class="btn secondary" data-sga-close>Batal</button><button type="submit" class="btn">Simpan catatan</button></div></form>`, true);
+    </div><div class="sg-admin-modal-note">Catatan yang dibuat tenaga kesehatan harus mencerminkan informasi yang benar-benar disampaikan atau didokumentasikan. Jangan mengisi nilai klinis berdasarkan perkiraan.</div><div class="form-footer"><button type="button" class="btn secondary" data-sga-close>Batal</button><button type="submit" class="btn">Simpan catatan</button></div></form>`, true);
 }
 function openAdminSupportEditor(id) {
   const n=id?sgAdminData.supportNotes.find(x=>x.id===id):null;
@@ -456,40 +537,43 @@ async function sgAdminArchivePatient(id, active) {
 // Delegated admin interactions — isolated from the patient-facing application flow.
 document.addEventListener('click', async event => {
   const button=event.target.closest('[data-sga]'); if(!button)return;
-  if(cloudProfile?.role!=='admin')return;
+  if(!sgIsStaffUser())return;
   const action=button.dataset.sga, id=button.dataset.id;
   if(action==='refresh') { await sgAdminRefresh(); return; }
   if(action==='admin-pin') { await ensureAdminPin(); return; }
   if(action==='invite-new') { openAdminInviteModal(); return; }
-  if(action==='patient-edit') { openAdminPatientEdit(id); return; }
-  if(action==='patient-archive') { await sgAdminArchivePatient(id,false); return; }
-  if(action==='patient-restore') { await sgAdminArchivePatient(id,true); return; }
+  if(action==='patient-view') { openAdminPatientDetails(id); return; }
+  if(action==='account-view') { openAdminAccountDetails(id); return; }
+  if(action==='password-reset') { await sgAdminSendPasswordReset(id); return; }
+  if(action==='patient-edit') { if(await ensureAdminPin())openAdminPatientEdit(id); return; }
+  if(action==='patient-archive') { if(sgIsAdminUser())await sgAdminArchivePatient(id,false); return; }
+  if(action==='patient-restore') { if(sgIsAdminUser())await sgAdminArchivePatient(id,true); return; }
   if(action==='invite-copy') { const invite=sgAdminData.invitations.find(x=>x.id===id);if(invite){const url=`${location.origin}${location.pathname}?invite=${encodeURIComponent(invite.id)}`;await copyText(url);}return; }
   if(action==='invite-cancel') { const invite=sgAdminData.invitations.find(x=>x.id===id);if(invite&&confirm(`Batalkan undangan untuk ${invite.email}?`)){const {error}=await supabaseClient.from('patient_invitations').update({status:'cancelled'}).eq('id',id);if(error)toast(error.message,'error');else{await loadAdminData(false);toast('Undangan dibatalkan.')}}return; }
   if(action==='visit-new'||action==='visit-edit') { if(await ensureAdminPin())openAdminVisitEditor(action==='visit-edit'?id:null); return; }
   if(action==='visit-delete') { if(await ensureAdminPin())await sgAdminDelete('visit_records',id,'pemeriksaan'); return; }
-  if(action==='entry-new') { openAdminEntryEditor(null); return; }
-  if(action==='entry-edit') { openAdminEntryEditor(id); return; }
-  if(action==='entry-delete') { await sgAdminDelete('daily_entries',id,'catatan harian'); return; }
-  if(action==='support-new') { openAdminSupportEditor(null); return; }
-  if(action==='support-edit') { openAdminSupportEditor(id); return; }
-  if(action==='support-delete') { await sgAdminDelete('patient_support_notes',id,'catatan pendampingan'); return; }
-  if(action==='card-new') { openAdminCardEditor(null); return; }
-  if(action==='card-edit') { openAdminCardEditor(id); return; }
-  if(action==='card-delete') { await sgAdminDelete('communication_cards',id,'kartu komunikasi'); return; }
-  if(action==='role-edit') { openAdminRoleEditor(id); return; }
-  if(action==='user-archive'||action==='user-restore') { await sgAdminArchiveUser(id,action==='user-restore'); return; }
-  if(action==='team-new') { openAdminTeamEditor(); return; }
-  if(action==='team-toggle') { const a=sgAdminData.careTeam.find(x=>x.id===id);if(a){const {error}=await supabaseClient.from('patient_care_team').update({active:!a.active}).eq('id',id);if(error)toast(error.message,'error');else{await loadAdminData(false);toast('Status penugasan diperbarui.')}}return; }
-  if(action==='team-delete') { await sgAdminDelete('patient_care_team',id,'penugasan'); return; }
-  if(action==='link-new') { openAdminLinkEditor(); return; }
-  if(action==='link-toggle') { const l=sgAdminData.links.find(x=>x.id===id);if(l){const next=l.status==='active'?'revoked':l.status==='revoked'?'pending':'active';const {error}=await supabaseClient.from('patient_links').update({status:next}).eq('id',id);if(error)toast(error.message,'error');else{await loadAdminData(false);toast('Status relasi diperbarui.')}}return; }
-  if(action==='link-delete') { await sgAdminDelete('patient_links',id,'relasi keluarga'); return; }
+  if(action==='entry-new') { if(await ensureAdminPin())openAdminEntryEditor(null); return; }
+  if(action==='entry-edit') { if(await ensureAdminPin())openAdminEntryEditor(id); return; }
+  if(action==='entry-delete') { if(await ensureAdminPin())await sgAdminDelete('daily_entries',id,'catatan harian'); return; }
+  if(action==='support-new') { if(await ensureAdminPin())openAdminSupportEditor(null); return; }
+  if(action==='support-edit') { if(await ensureAdminPin())openAdminSupportEditor(id); return; }
+  if(action==='support-delete') { if(await ensureAdminPin())await sgAdminDelete('patient_support_notes',id,'catatan pendampingan'); return; }
+  if(action==='card-new') { if(await ensureAdminPin())openAdminCardEditor(null); return; }
+  if(action==='card-edit') { if(await ensureAdminPin())openAdminCardEditor(id); return; }
+  if(action==='card-delete') { if(await ensureAdminPin())await sgAdminDelete('communication_cards',id,'kartu komunikasi'); return; }
+  if(action==='role-edit') { if(sgIsAdminUser())openAdminRoleEditor(id); return; }
+  if(action==='user-archive'||action==='user-restore') { if(sgIsAdminUser())await sgAdminArchiveUser(id,action==='user-restore'); return; }
+  if(action==='team-new') { if(await ensureAdminPin())openAdminTeamEditor(); return; }
+  if(action==='team-toggle') { if(!(await ensureAdminPin()))return;const a=sgAdminData.careTeam.find(x=>x.id===id);if(a){const {error}=await supabaseClient.from('patient_care_team').update({active:!a.active}).eq('id',id);if(error)toast(error.message,'error');else{await loadAdminData(false);toast('Status penugasan diperbarui.')}}return; }
+  if(action==='team-delete') { if(await ensureAdminPin())await sgAdminDelete('patient_care_team',id,'penugasan'); return; }
+  if(action==='link-new') { if(await ensureAdminPin())openAdminLinkEditor(); return; }
+  if(action==='link-toggle') { if(!(await ensureAdminPin()))return;const l=sgAdminData.links.find(x=>x.id===id);if(l){const next=l.status==='active'?'revoked':l.status==='revoked'?'pending':'active';const {error}=await supabaseClient.from('patient_links').update({status:next}).eq('id',id);if(error)toast(error.message,'error');else{await loadAdminData(false);toast('Status relasi diperbarui.')}}return; }
+  if(action==='link-delete') { if(await ensureAdminPin())await sgAdminDelete('patient_links',id,'relasi keluarga'); return; }
 });
 
 document.addEventListener('submit', async event => {
   const form=event.target;
-  if(cloudProfile?.role!=='admin')return;
+  if(!sgIsStaffUser())return;
   if(form.id==='sgInviteForm') {
     event.preventDefault(); await sgAdminSave(form,async data=>{
       const payload={email:String(data.get('email')).trim().toLowerCase(),full_name:String(data.get('full_name')).trim(),age:data.get('age')?Number(data.get('age')):null,gender:data.get('gender')||null,medical_record_number:String(data.get('medical_record_number')||'').trim()||null,care_status:data.get('care_status')||'Belum ditentukan',created_by:cloudSessionUser.id};
@@ -497,7 +581,7 @@ document.addEventListener('submit', async event => {
     }); return;
   }
   if(form.id==='sgPatientForm') {
-    event.preventDefault(); await sgAdminSave(form,async data=>{
+    event.preventDefault(); if(!(await ensureAdminPin()))return; await sgAdminSave(form,async data=>{
       const id=data.get('id');const payload={full_name:String(data.get('full_name')).trim(),age:data.get('age')===''?null:Number(data.get('age')),gender:data.get('gender')||null,medical_record_number:String(data.get('medical_record_number')||'').trim()||null,care_status:data.get('care_status')||'Belum ditentukan',dry_weight_kg:data.get('dry_weight_kg')===''?null:Number(data.get('dry_weight_kg')),fluid_limit_ml:data.get('fluid_limit_ml')===''?null:Number(data.get('fluid_limit_ml')),address:String(data.get('address')||'').trim()||null,updated_at:new Date().toISOString()};
       const {error}=await supabaseClient.from('profiles').update(payload).eq('id',id);if(error)throw error;
     }); return;
@@ -512,32 +596,32 @@ document.addEventListener('submit', async event => {
     }); return;
   }
   if(form.id==='sgEntryForm') {
-    event.preventDefault(); await sgAdminSave(form,async data=>{
+    event.preventDefault(); if(!(await ensureAdminPin()))return; await sgAdminSave(form,async data=>{
       const id=data.get('id');const scores={};symptomDefs.forEach(([key])=>scores[key]=Math.max(0,Math.min(10,Number(data.get(`score_${key}`)||0))));
       const payload={patient_id:data.get('patient_id'),entry_date:data.get('entry_date'),scores,flags:data.getAll('flags'),checks:data.getAll('checks'),dialysis_status:String(data.get('dialysis_status')||'')||null,swelling_level:String(data.get('swelling_level')||'')||null,weight_kg:data.get('weight_kg')===''?null:Number(data.get('weight_kg')),fluid_ml:data.get('fluid_ml')===''?null:Number(data.get('fluid_ml')),sleep_hours:data.get('sleep_hours')===''?null:Number(data.get('sleep_hours')),complaint:String(data.get('complaint')||''),updated_at:new Date().toISOString()};
       const result=id?await supabaseClient.from('daily_entries').update(payload).eq('id',id):await supabaseClient.from('daily_entries').insert(payload);if(result.error)throw result.error;
     }); return;
   }
   if(form.id==='sgSupportForm') {
-    event.preventDefault(); await sgAdminSave(form,async data=>{
+    event.preventDefault(); if(!(await ensureAdminPin()))return; await sgAdminSave(form,async data=>{
       const id=data.get('id');const payload={patient_id:data.get('patient_id'),section_key:data.get('section_key'),body:String(data.get('body')||'').trim()};
       const result=id?await supabaseClient.from('patient_support_notes').update(payload).eq('id',id):await supabaseClient.from('patient_support_notes').insert({...payload,author_id:cloudSessionUser.id});if(result.error)throw result.error;
     }); return;
   }
   if(form.id==='sgCardForm') {
-    event.preventDefault(); await sgAdminSave(form,async data=>{
+    event.preventDefault(); if(!(await ensureAdminPin()))return; await sgAdminSave(form,async data=>{
       const id=data.get('id');const patient=sgAdminData.profiles.find(p=>p.id===data.get('patient_id'));const payload={patient_id:data.get('patient_id'),patient_name:String(data.get('patient_name')||patient?.full_name||''),card_date:data.get('card_date'),main_concern:String(data.get('main_concern')||''),questions:String(data.get('questions')||''),support_needed:String(data.get('support_needed')||'')};
       const result=id?await supabaseClient.from('communication_cards').update(payload).eq('id',id):await supabaseClient.from('communication_cards').insert({...payload,created_by:cloudSessionUser.id});if(result.error)throw result.error;
     }); return;
   }
   if(form.id==='sgRoleForm') {
-    event.preventDefault(); await sgAdminSave(form,async data=>{const {error}=await supabaseClient.from('profiles').update({role:data.get('role')}).eq('id',data.get('id'));if(error)throw error;}); return;
+    event.preventDefault(); if(!sgIsAdminUser())return; await sgAdminSave(form,async data=>{const {error}=await supabaseClient.from('profiles').update({role:data.get('role')}).eq('id',data.get('id'));if(error)throw error;}); return;
   }
   if(form.id==='sgTeamForm') {
-    event.preventDefault(); await sgAdminSave(form,async data=>{const {error}=await supabaseClient.from('patient_care_team').insert({patient_id:data.get('patient_id'),professional_id:data.get('professional_id'),active:true});if(error)throw error;}); return;
+    event.preventDefault(); if(!(await ensureAdminPin()))return; await sgAdminSave(form,async data=>{const {error}=await supabaseClient.from('patient_care_team').insert({patient_id:data.get('patient_id'),professional_id:data.get('professional_id'),active:true});if(error)throw error;}); return;
   }
   if(form.id==='sgLinkForm') {
-    event.preventDefault(); await sgAdminSave(form,async data=>{const {error}=await supabaseClient.from('patient_links').insert({patient_id:data.get('patient_id'),viewer_id:data.get('viewer_id'),relationship:String(data.get('relationship')||'').trim(),status:data.get('status')});if(error)throw error;}); return;
+    event.preventDefault(); if(!(await ensureAdminPin()))return; await sgAdminSave(form,async data=>{const {error}=await supabaseClient.from('patient_links').insert({patient_id:data.get('patient_id'),viewer_id:data.get('viewer_id'),relationship:String(data.get('relationship')||'').trim(),status:data.get('status')});if(error)throw error;}); return;
   }
 });
 
@@ -597,3 +681,11 @@ initializeCloudSession=async function(session) {
 
 // Keep the authenticated administrator on the administrative workspace after a restored session.
 sgPreparePatientInvitation();
+
+
+// A recovery email opens the same application URL and triggers PASSWORD_RECOVERY.
+if (cloudEnabled) {
+  supabaseClient.auth.onAuthStateChange((event) => {
+    if (event === 'PASSWORD_RECOVERY') window.setTimeout(sgAdminOpenPasswordRecovery, 0);
+  });
+}

@@ -22,7 +22,7 @@ Website ini menggunakan Supabase sebagai sumber data akun, profil pasien, catata
 ## 2. Akun dan role
 
 - Pendaftaran dari website membuat akun pasien melalui Supabase Auth. Profil dibuat oleh trigger database.
-- Akun nakes dibuat melalui Supabase Auth, lalu administrator mengubah peran dan menetapkan pasien pada tabel `patient_care_team`. Akun admin melihat daftar akun pasien melalui profil di Supabase.
+- Akun nakes dibuat melalui Supabase Auth, lalu administrator mengubah peran menjadi `nakes`. Setelah login, dashboard nakes dapat melihat seluruh pasien dan seluruh data input yang tersimpan. Tabel `patient_care_team` tetap mencatat nakes penanggung jawab utama, bukan membatasi daftar pasien yang dapat dibaca nakes.
 - Akun keluarga harus ditautkan pada pasien melalui `patient_links` setelah persetujuan dan verifikasi.
 - Jangan mengubah role melalui UI biasa. Perubahan role hanya dilakukan administrator melalui proses tepercaya.
 
@@ -52,7 +52,7 @@ Akun bukan diunggah lewat Table Editor. Buat akun melalui **Supabase Dashboard �
 3. Buka SQL Editor dan gunakan `assign-rosa-one-patient.sql`. Ganti `ROSA_EMAIL_GANTI` dan `EMAIL_PASIEN_GANTI` dengan email yang dipakai saat membuat akun. Nama tampilan nakes akan diatur menjadi **Rosa Rahmania**.
 4. Jalankan SQL tersebut. Jika Rosa atau pasien sudah ditugaskan ke akun lain, SQL akan berhenti agar relasi lama tidak diganti diam-diam.
 
-Database menerapkan relasi **1 perawat aktif : 1 pasien aktif**. Sebelum menambah penugasan kedua, penugasan lama harus dinonaktifkan oleh admin terlebih dahulu.
+Database mempertahankan aturan penugasan utama **1 perawat aktif : 1 pasien aktif** untuk menjaga penanggung jawab utama. Aturan ini tidak membatasi akses baca dashboard: setiap akun nakes aktif dapat menelusuri seluruh pasien dan riwayat inputnya.
 
 Catatan: login memakai email dan kata sandi Supabase Auth; nama tampilan seperti “Rosa Rahmania” disimpan pada `profiles.full_name`, bukan dijadikan username login.
 
@@ -94,7 +94,7 @@ Uji Row Level Security untuk setiap peran, termasuk pasien, keluarga, nakes, dan
 
 ## Pilihan masuk pasien dan perawat
 
-Halaman awal memiliki dua pilihan: **Masuk sebagai Pasien/Keluarga** dan **Masuk sebagai Perawat**. Pilihan ini memeriksa `profiles.role` dari Supabase setelah autentikasi; hanya mengganti tombol tidak memberikan hak akses. Pendaftaran mandiri hanya membuat akun pasien. Akun perawat harus dibuat melalui Supabase Auth dan perannya `nakes` perlu ditetapkan oleh administrator, kemudian ditautkan ke tepat satu pasien melalui `patient_care_team`. Administrator dapat masuk melalui pilihan Perawat.
+Halaman awal memiliki dua pilihan: **Masuk sebagai Pasien/Keluarga** dan **Masuk sebagai Perawat**. Pilihan ini memeriksa `profiles.role` dari Supabase setelah autentikasi. Pendaftaran mandiri hanya membuat akun pasien. Akun perawat dibuat melalui Supabase Auth dan role `nakes` ditetapkan oleh administrator. Penugasan utama dicatat melalui `patient_care_team`, tetapi dashboard perawat tetap menampilkan semua pasien. Administrator juga dapat masuk melalui pilihan Perawat.
 
 ## 7. Dashboard administrator
 
@@ -107,20 +107,29 @@ from auth.users u
 where p.id = u.id and lower(u.email) = lower('admin@rumahsakit.id');
 ```
 
-Set PIN administrator untuk perubahan data pemeriksaan. PIN hanya disimpan sebagai hash bcrypt dan diverifikasi melalui fungsi database `verify_nakes_pin`:
+Set PIN untuk setiap akun nakes yang akan mengelola data. PIN administrator juga dapat disiapkan dengan pola yang sama. PIN hanya disimpan sebagai hash bcrypt dan diverifikasi melalui fungsi database `verify_nakes_pin`:
 
 ```sql
 insert into public.nakes_access_credentials (user_id, pin_hash)
 select id, crypt('GANTI_DENGAN_PIN_RAHASIA', gen_salt('bf'))
-from auth.users where email = 'admin@rumahsakit.id'
+from auth.users where email = 'nakes@rumahsakit.id'
 on conflict (user_id) do update
 set pin_hash = excluded.pin_hash, updated_at = now();
 ```
 
-Jalankan ulang seluruh `supabase-schema.sql` untuk memasang pembaruan dashboard (kolom email dan status akun, tabel undangan pasien, fungsi redeem undangan, serta policy CRUD administrator). Setelah itu, masuk melalui pilihan **Masuk sebagai Perawat** menggunakan akun ber-role `admin`. Dashboard menampilkan profil pasien, undangan, catatan harian, hasil visit, catatan pendampingan, kartu komunikasi, akun nakes/keluarga, penugasan, dan relasi keluarga.
+Jalankan ulang seluruh `supabase-schema.sql` untuk memasang pembaruan dashboard (kolom email dan status akun, tabel undangan pasien, fungsi redeem undangan, serta policy pusat perawat). Setelah itu, masuk melalui pilihan **Masuk sebagai Perawat** menggunakan akun ber-role `nakes` atau `admin`. Dashboard menampilkan seluruh pasien, detail seluruh data yang diinput pasien, seluruh riwayat catatan harian/ESAS, hasil visit dan tanda vital, pendampingan, kartu komunikasi, akun pasien dan nakes, undangan, penugasan, serta relasi keluarga.
 
 Admin membuat pasien baru melalui **Undang pasien**. Dashboard membuat tautan pendaftaran sekali pakai yang terikat pada email tujuan; pasien menetapkan kata sandinya sendiri. Pembuatan akun Auth tetap dilakukan oleh pasien melalui undangan, bukan dengan menyimpan service-role key di browser. Pasien yang tidak lagi aktif dapat **diarsipkan**; profil Auth dan seluruh rekam medis tetap dipertahankan. Penghapusan permanen akun Auth harus dilakukan melalui proses backend/retensi data yang disetujui, bukan tombol hapus biasa.
 
-Perubahan data pemeriksaan memerlukan PIN administrator dan tunduk pada grant 10 menit di database. CRUD catatan harian, profil, pendampingan, kartu komunikasi, penugasan, dan relasi keluarga dibatasi oleh Row Level Security administrator.
+Perubahan profil pasien, pemeriksaan, catatan harian, pendampingan, kartu komunikasi, penugasan, dan relasi keluarga melalui dashboard memerlukan PIN Nakes serta tunduk pada grant 10 menit di database. RLS mengizinkan nakes aktif mengakses seluruh rekam pasien, sedangkan role, status akun, dan email autentikasi tetap hanya dapat diubah administrator. Nakes dapat mengirim tautan reset password ke email pasien atau sesama perawat. Kata sandi lama tidak dapat dilihat karena Supabase menyimpan hash, bukan teks biasa. Username/ID login aplikasi saat ini adalah email akun; belum ada username terpisah.
 
 Sebelum penggunaan dengan data nyata, uji kembali setiap policy RLS, alur undangan, pengarsipan akun, dan akses sesuai persetujuan institusi serta kebijakan retensi rekam medis.
+
+
+### Hak akses pusat perawat
+
+- Nakes aktif dapat membaca seluruh profil pasien, akun nakes/keluarga, undangan, catatan harian, skor ESAS, checklist, tanda perhatian, berat badan, cairan, status dialisis, keluhan, jadwal/hasil visit, tanda vital, catatan pendampingan, kartu komunikasi, relasi keluarga, dan penugasan.
+- Nakes dapat membuat dan mengelola data pasien serta rekam klinis melalui dashboard setelah verifikasi PIN. Grant PIN berlaku 10 menit.
+- Nakes tidak dapat mengubah role, email autentikasi, atau status aktif/nonaktif akun. Hal tersebut tetap menjadi kewenangan administrator.
+- Kata sandi tidak dapat ditampilkan. Fitur **Kirim tautan reset** mengirim email pemulihan ke pemilik akun. Pastikan URL website tercantum pada Supabase Auth → URL Configuration → Redirect URLs agar tautan kembali ke aplikasi.
+- Akses lintas pasien merupakan kebijakan sensitif. Terapkan hanya pada akun nakes yang sah, gunakan akun individual, audit aktivitas, dan pastikan persetujuan serta kebijakan privasi institusi telah disetujui.
