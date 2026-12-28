@@ -121,7 +121,7 @@ Jalankan ulang seluruh `supabase-schema.sql` untuk memasang pembaruan dashboard 
 
 Admin membuat pasien baru melalui **Undang pasien**. Dashboard membuat tautan pendaftaran sekali pakai yang terikat pada email tujuan; pasien menetapkan kata sandinya sendiri. Pembuatan akun Auth tetap dilakukan oleh pasien melalui undangan, bukan dengan menyimpan service-role key di browser. Pasien yang tidak lagi aktif dapat **diarsipkan**; profil Auth dan seluruh rekam medis tetap dipertahankan. Penghapusan permanen akun Auth harus dilakukan melalui proses backend/retensi data yang disetujui, bukan tombol hapus biasa.
 
-Perubahan profil pasien, pemeriksaan, catatan harian, pendampingan, kartu komunikasi, penugasan, dan relasi keluarga melalui dashboard memerlukan PIN Nakes serta tunduk pada grant 10 menit di database. RLS mengizinkan nakes aktif mengakses seluruh rekam pasien, sedangkan role, status akun, dan email autentikasi tetap hanya dapat diubah administrator. Nakes dapat mengirim tautan reset password ke email pasien atau sesama perawat. Kata sandi lama tidak dapat dilihat karena Supabase menyimpan hash, bukan teks biasa. Username/ID login aplikasi saat ini adalah email akun; belum ada username terpisah.
+Perubahan profil pasien, pemeriksaan, catatan harian, pendampingan, kartu komunikasi, penugasan, dan relasi keluarga melalui dashboard memerlukan PIN Nakes serta tunduk pada grant berbasis sesi login Supabase di database. RLS mengizinkan nakes aktif mengakses seluruh rekam pasien, sedangkan role, status akun, dan email autentikasi tetap hanya dapat diubah administrator. Nakes dapat mengirim tautan reset password ke email pasien atau sesama perawat. Kata sandi lama tidak dapat dilihat karena Supabase menyimpan hash, bukan teks biasa. Username/ID login aplikasi saat ini adalah email akun; belum ada username terpisah.
 
 Sebelum penggunaan dengan data nyata, uji kembali setiap policy RLS, alur undangan, pengarsipan akun, dan akses sesuai persetujuan institusi serta kebijakan retensi rekam medis.
 
@@ -129,7 +129,7 @@ Sebelum penggunaan dengan data nyata, uji kembali setiap policy RLS, alur undang
 ### Hak akses pusat perawat
 
 - Nakes aktif dapat membaca seluruh profil pasien, akun nakes/keluarga, undangan, catatan harian, skor ESAS, checklist, tanda perhatian, berat badan, cairan, status dialisis, keluhan, jadwal/hasil visit, tanda vital, catatan pendampingan, kartu komunikasi, relasi keluarga, dan penugasan.
-- Nakes dapat membuat dan mengelola data pasien serta rekam klinis melalui dashboard setelah verifikasi PIN. Grant PIN berlaku 10 menit.
+- Nakes dapat membuat dan mengelola data pasien serta rekam klinis melalui dashboard setelah verifikasi PIN. PIN cukup diverifikasi satu kali untuk setiap sesi login Supabase. Grant mengikuti `session_id`, tetap aktif setelah refresh, dan tidak berlaku pada sesi login baru.
 - Nakes tidak dapat mengubah role, email autentikasi, atau status aktif/nonaktif akun. Hal tersebut tetap menjadi kewenangan administrator.
 - Kata sandi tidak dapat ditampilkan. Fitur **Kirim tautan reset** mengirim email pemulihan ke pemilik akun. Pastikan URL website tercantum pada Supabase Auth → URL Configuration → Redirect URLs agar tautan kembali ke aplikasi.
 - Akses lintas pasien merupakan kebijakan sensitif. Terapkan hanya pada akun nakes yang sah, gunakan akun individual, audit aktivitas, dan pastikan persetujuan serta kebijakan privasi institusi telah disetujui.
@@ -157,7 +157,7 @@ Pembaruan ini memperluas dashboard tenaga kesehatan menjadi 14 modul kerja dan m
 9. **Akun pengguna** — direktori pasien, Nakes dan keluarga, email login, UUID, role, status, undangan dan tautan reset password.
 10. **Penugasan & relasi** — penanggung jawab Nakes dan relasi akun keluarga.
 11. **Tindak lanjut** — tugas, tenggat, penanggung jawab, dan status pekerjaan.
-12. **Laporan** — ekspor CSV atau cetak/simpan PDF dari data yang termuat.
+12. **Laporan** — ekspor CSV atau laporan PDF berkop fasilitas yang memuat metadata, ringkasan administratif, rincian data, dan kolom pengesahan.
 13. **Audit aktivitas** — riwayat operasi dan kolom yang berubah; nilai klinis lama/baru tidak disalin ke log.
 14. **Profil & keamanan** — identitas sesi dan pengaturan PIN pribadi.
 
@@ -166,13 +166,15 @@ Pembaruan ini memperluas dashboard tenaga kesehatan menjadi 14 modul kerja dan m
 1. Cadangkan project dan database sebelum deploy.
 2. Ganti file project dengan isi folder `siginjal-main` dari ZIP pembaruan. File `nakes-workspace.js` harus ikut di-deploy dan dipanggil setelah `admin-dashboard.js` dari `index.html`.
 3. Buka **Supabase → SQL Editor**, lalu jalankan file `supabase-schema.sql` versi pembaruan secara utuh. Bagian **PUSAT NAKES LENGKAP** di akhir file bersifat additive dan memakai `IF NOT EXISTS` / `DROP ... IF EXISTS` untuk objek yang dikelolanya. Tetap lakukan backup terlebih dahulu dan periksa hasil eksekusi SQL.
-4. Pastikan akun Nakes aktif dan memiliki PIN. PIN dapat dibuat atau diubah dari **Nakes → Profil & keamanan**. PIN harus 6–12 angka; saat mengganti PIN yang sudah ada, PIN lama wajib dimasukkan.
-5. Uji login Nakes, akses daftar pasien, buka detail, penyimpanan review, pembuatan follow-up, cetak laporan, dan sesi login pada staging sebelum digunakan untuk data pasien aktif.
+4. Jalankan `nakes-pin-session-migration.sql` satu kali di Supabase SQL Editor (atau gunakan versi terbaru `patient-profile-save-fix.sql` yang sudah memuat migrasi ini). Migrasi mengikat grant PIN ke `session_id` Supabase, sehingga verifikasi tidak kedaluwarsa setelah 10 menit dan tetap aktif setelah refresh.
+5. Pastikan akun Nakes aktif dan memiliki PIN. PIN dapat dibuat atau diubah dari **Nakes → Profil & keamanan**. PIN harus 6–12 angka; saat mengganti PIN yang sudah ada, PIN lama wajib dimasukkan.
+6. Isi identitas rumah sakit/fasilitas pada bagian **Laporan → Pengaturan kop laporan**. Identitas kop disimpan pada browser/perangkat yang mengisi dan digunakan pada PDF dari perangkat tersebut.
+7. Uji login Nakes, verifikasi PIN, refresh halaman, logout/login ulang, akses data, dan ekspor PDF pada staging sebelum digunakan untuk data pasien aktif.
 
 ### Batasan keamanan dan cakupan data
 
 - Password asli tidak ditampilkan. Supabase Auth menyimpan kredensial secara hash; dashboard hanya menyediakan alur reset password melalui email. Email merupakan identitas login saat ini.
-- Nakes aktif dapat membaca data lintas pasien sesuai kebijakan RLS yang ada. Perubahan rekam klinis, review, penugasan, dan follow-up memerlukan verifikasi PIN sesuai aturan database. Pengaturan role dan status akun tetap khusus administrator.
+- Nakes aktif dapat membaca data lintas pasien sesuai kebijakan RLS yang ada. Perubahan rekam klinis, review, penugasan, dan follow-up memerlukan satu verifikasi PIN per sesi login Supabase. Grant tidak memakai TTL 10 menit dan otomatis tidak berlaku setelah sesi Supabase berakhir atau sesi login baru menggantikannya. Pengaturan role dan status akun tetap khusus administrator.
 - Status tinjauan tanda perhatian dan status pembahasan kartu komunikasi disimpan pada tabel tambahan `care_attention_reviews` dan `communication_card_reviews`. Tugas follow-up disimpan pada `care_followups`. Audit dicatat di `care_audit_logs`.
 - Audit mencatat aktor, jenis operasi, pasien terkait, ID rekam, dan nama kolom yang berubah—bukan nilai klinis lama atau baru. Audit hanya tersedia untuk perubahan yang terjadi setelah trigger diaktifkan.
 - Modul hanya menampilkan informasi yang memang tersimpan di database. Tabel terstruktur untuk obat/dosis, alergi, hasil laboratorium, diagnosis terstruktur, dokumen klinis, dan riwayat sesi dialisis rinci belum disediakan oleh skema saat ini; dashboard tidak membuat data tersebut secara otomatis.
@@ -194,3 +196,17 @@ Paket ini telah diperiksa secara statis untuk sintaks JavaScript dan struktur HT
 Pembaruan ini mengganti tombol Simpan profil pasien menjadi aksi klik khusus (bukan submit form/native navigation) dan menyimpan perubahan melalui RPC `update_patient_profile_from_workspace`. Fungsi database membatasi perubahan pada kolom profil pasien dan memeriksa role Nakes/Admin aktif serta grant PIN di sisi server.
 
 **Wajib:** jalankan `patient-profile-save-fix.sql` satu kali di Supabase SQL Editor sebelum menguji tombol Simpan. File yang sama juga disertakan pada bagian akhir `supabase-schema.sql`. Deploy ulang seluruh folder project, terutama `index.html`, `admin-dashboard.js`, dan `nakes-workspace.js`. Query versi script sudah diganti agar browser meminta file JavaScript baru. Jika SQL migration belum dijalankan, aplikasi akan menampilkan pesan yang menyebutkan file SQL yang perlu dipasang; sesi login tidak dihapus ketika simpan gagal.
+
+
+### Edit profil pribadi & pemulihan sesi (28 Desember 2026)
+
+Jalankan ulang file `patient-profile-save-fix.sql` di Supabase SQL Editor untuk memasang RPC `update_my_profile`. Pasien dapat mengubah nama, usia, jenis kelamin, dan alamat. Nakes/Admin dapat mengubah nama dan alamat; role, email autentikasi, dan data klinis tidak dapat diubah melalui formulir profil pribadi. Sesi Supabase menggunakan `persistSession` dan dipulihkan otomatis setelah refresh. Jika pemuatan data tambahan gagal, aplikasi tetap membuka sesi yang valid dan menampilkan peringatan, bukan menghapus sesi.
+
+
+## Laporan PDF berkop dan verifikasi PIN per sesi (28 Desember 2026)
+
+- Modul **Laporan** menyediakan ekspor CSV serta cetak/simpan sebagai PDF. PDF menggunakan kop fasilitas kesehatan, nomor dokumen otomatis, tanggal terbit, rentang tanggal data, maksud dan cakupan, ringkasan administratif, rincian tabel, serta kolom penyusun dan pejabat yang mengetahui/menyetujui. Ekspor riwayat dan visit dari akun pasien juga memakai format kop, metadata pasien, periode, tabel rincian, dan kolom pengesahan.
+- Nama fasilitas, alamat, telepon, dan email diatur pada **Laporan → Pengaturan kop laporan**. Pengaturan ini disimpan pada browser/perangkat saat ini; isi dengan identitas fasilitas yang benar sebelum mencetak dokumen resmi. Sistem tidak mengarang nama rumah sakit atau alamat.
+- Pada dialog cetak browser pilih **Save as PDF / Simpan sebagai PDF** untuk menghasilkan file PDF. Pengaturan kop dibagikan pada browser yang sama melalui localStorage; pengisian pada perangkat lain perlu dilakukan kembali.
+- PIN Nakes/Admin diverifikasi satu kali per sesi autentikasi Supabase. Database mengikat grant ke claim `session_id`, grant tetap berlaku setelah refresh selama sesi Supabase masih aktif, dan sesi login baru membutuhkan verifikasi baru. PIN tetap disimpan dalam bentuk hash.
+- **Wajib untuk database yang sudah berjalan:** jalankan `nakes-pin-session-migration.sql` (atau bagian migrasi yang juga disertakan di akhir `patient-profile-save-fix.sql`) satu kali pada Supabase SQL Editor. Migrasi menghapus grant 10 menit lama agar setiap petugas melakukan verifikasi sekali pada sesi login yang sedang aktif.

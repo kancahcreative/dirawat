@@ -33,7 +33,6 @@ function sgIsStaffUser() { return ['admin', 'nakes'].includes(cloudProfile?.role
 function sgIsAdminUser() { return cloudProfile?.role === 'admin'; }
 function sgIsNakesUser() { return cloudProfile?.role === 'nakes'; }
 function sgAdminLoginName(profile) { return profile?.email || 'Email login belum tersedia'; }
-var sgAdminPinUntil = 0;
 var sgAdminInviteToken = '';
 var sgAdminInviteDetails = null;
 
@@ -499,10 +498,24 @@ async function sgAdminSavePatientProfile(form, button) {
   }
 }
 async function ensureAdminPin() {
-  if (sgAdminPinUntil > Date.now()) return true;
+  // Cek grant di server setiap kali aksi sensitif dipanggil. Grant mengikuti session_id
+  // Supabase, sehingga tetap aktif setelah refresh tetapi tidak terbawa ke login baru.
+  try {
+    const {data:status,error:statusError}=await supabaseClient.rpc('get_my_nakes_security_status');
+    if(statusError) throw statusError;
+    if(status?.pin_verified===true) return true;
+    if(status?.pin_configured===false) {
+      toast('PIN Nakes belum diatur. Atur PIN terlebih dahulu melalui Profil & keamanan.','error');
+      return false;
+    }
+  } catch(err) {
+    console.error('Unable to read Nakes PIN status:',err);
+    toast('Status PIN tidak dapat diperiksa. Pastikan migrasi nakes-pin-session-migration.sql sudah dijalankan.','error');
+    return false;
+  }
   return new Promise(resolve => {
-    sgAdminModal(`${sgAdminModalHead('Konfirmasi akses klinis','Verifikasi PIN Nakes','Perubahan profil pasien, rekam klinis, penugasan, dan relasi memerlukan PIN pada akun nakes atau administrator.')}
-      <form id="sgAdminPinForm"><div class="field"><label>PIN Nakes</label><input name="pin" type="password" inputmode="numeric" autocomplete="one-time-code" required autofocus placeholder="Masukkan PIN"></div><div class="sg-admin-modal-note">Verifikasi berlaku sementara sesuai masa grant yang ditetapkan database.</div><div class="form-footer"><button type="button" class="btn secondary" id="sgAdminPinCancel">Batal</button><button type="submit" class="btn">Verifikasi</button></div></form>`);
+    sgAdminModal(`${sgAdminModalHead('Konfirmasi akses klinis','Verifikasi PIN Nakes','Masukkan PIN satu kali untuk sesi login ini. Verifikasi tetap berlaku setelah halaman dimuat ulang dan berakhir saat sesi login berganti.')}
+      <form id="sgAdminPinForm"><div class="field"><label>PIN Nakes</label><input name="pin" type="password" inputmode="numeric" autocomplete="one-time-code" required autofocus placeholder="Masukkan PIN"></div><div class="sg-admin-modal-note">PIN diverifikasi di Supabase dan tidak disimpan di browser. Anda tidak perlu memasukkannya kembali selama sesi login ini.</div><div class="form-footer"><button type="button" class="btn secondary" id="sgAdminPinCancel">Batal</button><button type="submit" class="btn">Verifikasi</button></div></form>`);
     $('#sgAdminPinCancel').onclick = () => { $('#modalRoot').innerHTML=''; resolve(false); };
     $('#sgAdminPinForm').onsubmit = async e => {
       e.preventDefault(); const button=e.currentTarget.querySelector('button[type=submit]'); button.disabled=true;
@@ -510,7 +523,7 @@ async function ensureAdminPin() {
         const {data,error}=await supabaseClient.rpc('verify_nakes_pin',{p_pin:new FormData(e.currentTarget).get('pin')});
         if(error) throw error;
         if(data!==true) throw new Error('PIN tidak sesuai atau belum disetel.');
-        sgAdminPinUntil=Date.now()+9*60*1000; $('#modalRoot').innerHTML=''; toast('PIN Nakes berhasil diverifikasi.'); resolve(true);
+        $('#modalRoot').innerHTML=''; toast('PIN Nakes berhasil diverifikasi untuk sesi login ini.'); resolve(true);
       } catch(err) { toast(err.message||'Verifikasi PIN gagal.','error'); button.disabled=false; }
     };
   });

@@ -308,21 +308,33 @@ function sxRenderFollowups() {
     <section class="sg-admin-panel"><div class="sg-admin-panel-head"><div><span class="eyebrow">Pekerjaan tim</span><h3>Seluruh tindak lanjut</h3><p>Daftar tugas bersifat administratif. Prioritas klinis harus ditetapkan oleh tenaga kesehatan yang bertanggung jawab.</p></div><div class="sg-admin-search">${ico('search')}<input type="search" data-sg-search="followups" placeholder="Cari tugas, pasien, atau penanggung jawab"></div></div><div class="sg-admin-table-wrap"><table class="sg-admin-table"><thead><tr><th>Tugas</th><th>Pasien</th><th>Tenggat</th><th>Penanggung jawab</th><th>Status</th><th></th></tr></thead><tbody>${rows||sgAdminTableEmpty(6,'Belum ada tindak lanjut.')}</tbody></table></div></section>`;
 }
 
+function sxGetReportIdentity() {
+  const fallback = { facilityName: '', address: '', phone: '', email: '' };
+  try {
+    const saved = JSON.parse(localStorage.getItem('siginjal_report_identity_v1') || '{}');
+    return { ...fallback, ...(saved && typeof saved === 'object' ? saved : {}) };
+  } catch { return fallback; }
+}
 function sxRenderReports() {
   const reports=[
     ['patients','Direktori pasien','Identitas, No. RM, usia, status perawatan, email login, status akun.','users'],
-    ['entries','Catatan harian & ESAS','Semua skor, tanda perhatian, checklist, status dialisis, berat, cairan, tidur, keluhan.','clipboard'],
-    ['visits','Pemeriksaan & visit','Jadwal, status, lokasi, Nakes, tanda vital, hasil, tindak lanjut.','calendar'],
-    ['cards','Kartu komunikasi','Keluhan utama, pertanyaan, dukungan yang dibutuhkan, status pembahasan.','message'],
-    ['support','Catatan pendampingan','Kategori, isi catatan, penulis, pasien, tanggal.','heart'],
-    ['accounts','Akun pengguna','Nama, email login, UUID, role, status, tanggal dibuat.','shield'],
-    ['followups','Tindak lanjut','Judul, rincian, tenggat, penanggung jawab, status.','check'],
+    ['entries','Catatan harian & ESAS','Seluruh skor, tanda perhatian yang dilaporkan, checklist, status dialisis, berat, cairan, tidur, dan keluhan.','clipboard'],
+    ['visits','Pemeriksaan & visit','Jadwal, status, lokasi, tenaga kesehatan, tanda vital, hasil, dan tindak lanjut.','calendar'],
+    ['cards','Kartu komunikasi','Keluhan utama, pertanyaan, dukungan yang dibutuhkan, serta status pembahasan.','message'],
+    ['support','Catatan pendampingan','Kategori, isi catatan, penulis, pasien, dan tanggal.','heart'],
+    ['accounts','Akun pengguna','Nama, email login, UUID, role, status, dan tanggal dibuat.','shield'],
+    ['followups','Tindak lanjut','Judul, rincian, tenggat, penanggung jawab, dan status pekerjaan.','check'],
     ['audit','Audit aktivitas','Aktor, waktu, tabel, operasi, pasien, dan nama kolom yang berubah.','activity']
   ];
-  return `${sgAdminConnectionNotice()}${sgAdminHead('Pelaporan layanan','Laporan','Ekspor CSV dari data yang sedang tersimpan di Supabase. File dapat dibuka di Excel atau aplikasi spreadsheet lain.','')}
-    <div class="sx-report-intro"><b>Ekspor sesuai kebutuhan.</b><p>Setiap laporan menggunakan seluruh data yang dapat diakses oleh akun aktif. Periksa hak akses dan aturan berbagi file sebelum mengirim laporan yang memuat data pasien.</p></div>
-    <div class="sx-report-grid">${reports.map(([key,title,desc,icon])=>`<article class="sg-admin-panel sx-report-card"><div class="stat-icon">${ico(icon)}</div><span class="eyebrow">Laporan SiGinjal</span><h3>${escapeHtml(title)}</h3><p>${escapeHtml(desc)}</p><div class="sx-report-actions">${sgAdminButton('report-export','Unduh CSV','download','primary',`data-report="${key}"`)}${sgAdminButton('report-print','Cetak / PDF','file','quiet',`data-report="${key}"`)}</div></article>`).join('')}</div>
-    <section class="sg-admin-panel sg-admin-section-gap"><div class="sg-admin-panel-head"><div><span class="eyebrow">Kelengkapan data</span><h3>Jumlah rekam yang tersedia</h3><p>Jumlah yang dihitung dari hasil pemuatan database saat ini.</p></div></div><div class="sg-admin-list-summary"><div><b>${sgAdminData.profiles.filter(p=>p.role==='patient').length}</b><span>Pasien</span></div><div><b>${sgAdminData.entries.length}</b><span>Catatan harian</span></div><div><b>${sgAdminData.visits.length}</b><span>Visit</span></div><div><b>${sgAdminData.communicationCards.length}</b><span>Kartu komunikasi</span></div></div></section>`;
+  const identity=sxGetReportIdentity();
+  return `${sgAdminConnectionNotice()}${sgAdminHead('Pelaporan layanan','Laporan','Susun dokumen laporan layanan dengan kop fasilitas, ringkasan, rincian data, dan kolom pengesahan.','')}
+    <section class="sg-admin-panel sx-report-identity"><div class="sg-admin-panel-head"><div><span class="eyebrow">Identitas dokumen</span><h3>Pengaturan kop laporan</h3><p>Isi sesuai identitas fasilitas kesehatan. Informasi ini digunakan pada PDF yang dibuat dari browser/perangkat ini.</p></div><span class="badge ${identity.facilityName?'green':'gold'}">${identity.facilityName?'Kop sudah diisi':'Kop belum diisi'}</span></div>
+      <form id="sxReportIdentityForm" class="form-grid"><div class="field full"><label>Nama rumah sakit / fasilitas kesehatan</label><input name="facility_name" maxlength="160" value="${escapeHtml(identity.facilityName)}" placeholder="Contoh: Rumah Sakit ..." required></div><div class="field full"><label>Alamat lengkap</label><textarea name="address" rows="2" maxlength="300" placeholder="Alamat fasilitas kesehatan">${escapeHtml(identity.address)}</textarea></div><div class="field"><label>Telepon</label><input name="phone" maxlength="60" value="${escapeHtml(identity.phone)}" placeholder="Nomor telepon"></div><div class="field"><label>Email / website</label><input name="email" maxlength="120" value="${escapeHtml(identity.email)}" placeholder="Email atau website resmi"></div><div class="field full"><div class="form-footer"><button type="submit" class="btn">Simpan identitas kop</button><button type="button" class="btn secondary" data-sga="report-identity-clear">Hapus identitas tersimpan</button></div></div></form>
+      <div class="sg-admin-table-foot">Catatan: pengaturan kop disimpan pada browser/perangkat ini, bukan pada database. Gunakan identitas resmi fasilitas dan pastikan pengesahan mengikuti kebijakan rumah sakit.</div>
+    </section>
+    <div class="sx-report-intro"><b>Ekspor laporan PDF.</b><p>PDF disusun dengan nomor dokumen otomatis, tanggal terbit, periode data, ringkasan administratif, tabel rincian, serta tempat tanda tangan. Pada dialog cetak, pilih <b>Save as PDF / Simpan sebagai PDF</b>. Data pasien bersifat rahasia; distribusikan sesuai kewenangan.</p></div>
+    <div class="sx-report-grid">${reports.map(([key,title,desc,icon])=>`<article class="sg-admin-panel sx-report-card"><div class="stat-icon">${ico(icon)}</div><span class="eyebrow">Laporan SiGinjal</span><h3>${escapeHtml(title)}</h3><p>${escapeHtml(desc)}</p><div class="sx-report-actions">${sgAdminButton('report-export','Unduh CSV','download','quiet',`data-report="${key}"`)}${sgAdminButton('report-print','Ekspor PDF','file','primary',`data-report="${key}"`)}</div></article>`).join('')}</div>
+    <section class="sg-admin-panel sg-admin-section-gap"><div class="sg-admin-panel-head"><div><span class="eyebrow">Kelengkapan data</span><h3>Jumlah rekam yang tersedia</h3><p>Jumlah dihitung dari hasil pemuatan database saat ini.</p></div></div><div class="sg-admin-list-summary"><div><b>${sgAdminData.profiles.filter(p=>p.role==='patient').length}</b><span>Pasien</span></div><div><b>${sgAdminData.entries.length}</b><span>Catatan harian</span></div><div><b>${sgAdminData.visits.length}</b><span>Visit</span></div><div><b>${sgAdminData.communicationCards.length}</b><span>Kartu komunikasi</span></div></div></section>`;
 }
 
 function sxRenderAudit() {
@@ -339,11 +351,11 @@ async function sxLoadSecurityStatus() {
 function sxRenderProfile() {
   const p=cloudProfile||{};
   const hasPin=sxSecurityStatus?.pin_configured;
-  const validUntil=sxSecurityStatus?.pin_verified_until;
+  const pinVerified=sxSecurityStatus?.pin_verified===true;
   const pinState=hasPin===true?'PIN sudah diatur':hasPin===false?'PIN belum diatur':'Status PIN belum dapat dibaca';
-  const grant=validUntil&&new Date(validUntil)>new Date()?`Terverifikasi sampai ${sxDateTime(validUntil)}`:'Belum ada verifikasi aktif';
-  return `${sgAdminConnectionNotice()}${sgAdminHead('Akun pribadi','Profil & keamanan','Periksa identitas sesi, kelola PIN Nakes, dan mulai proses reset password untuk akun sendiri.','')}
-    <section class="sg-admin-panel sx-profile-panel"><div class="sg-admin-detail-person"><span class="sg-admin-avatar">${escapeHtml((p.full_name||currentUser?.name||'N').split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase())}</span><div><h3>${escapeHtml(p.full_name||currentUser?.name||'Tenaga kesehatan')}</h3><p>${sgIsAdminUser()?'Administrator':'Tenaga kesehatan'} · ${sxBadge(p.is_active===false?'Nonaktif':'Aktif',p.is_active===false?'red':'green')}</p></div></div><div class="sg-admin-detail-grid">${sgAdminValue('Nama akun',p.full_name)}${sgAdminValue('Email login',p.email||cloudSessionUser?.email)}${sgAdminValue('Role',p.role)}${sgAdminValue('ID Supabase',p.id)}${sgAdminValue('Status akun',p.is_active===false?'Nonaktif':'Aktif')}${sgAdminValue('Dibuat',sgAdminDate(p.created_at))}${sgAdminValue('Diperbarui',sgAdminDate(p.updated_at))}${sgAdminValue('Koneksi',cloudReady?'Terhubung':'Tidak terhubung')}</div></section>
+  const grant=pinVerified?'Terverifikasi untuk sesi login ini':'Belum ada verifikasi pada sesi login ini';
+  return `${sgAdminConnectionNotice()}${sgAdminHead('Akun pribadi','Profil & keamanan','Periksa identitas sesi, kelola PIN Nakes yang diverifikasi sekali per sesi login, dan mulai proses reset password untuk akun sendiri.','')}
+    <section class="sg-admin-panel sx-profile-panel"><div class="sg-admin-detail-person"><span class="sg-admin-avatar">${escapeHtml((p.full_name||currentUser?.name||'N').split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase())}</span><div><h3>${escapeHtml(p.full_name||currentUser?.name||'Tenaga kesehatan')}</h3><p>${sgIsAdminUser()?'Administrator':'Tenaga kesehatan'} · ${sxBadge(p.is_active===false?'Nonaktif':'Aktif',p.is_active===false?'red':'green')}</p></div></div><div class="sg-admin-detail-grid">${sgAdminValue('Nama akun',p.full_name)}${sgAdminValue('Email login',p.email||cloudSessionUser?.email)}${sgAdminValue('Role',p.role)}${sgAdminValue('ID Supabase',p.id)}${sgAdminValue('Status akun',p.is_active===false?'Nonaktif':'Aktif')}${sgAdminValue('Dibuat',sgAdminDate(p.created_at))}${sgAdminValue('Diperbarui',sgAdminDate(p.updated_at))}${sgAdminValue('Koneksi',cloudReady?'Terhubung':'Tidak terhubung')}</div><div class="form-footer">${sgAdminButton('own-profile-edit','Edit profil','edit','primary')}</div></section>
     <div class="sx-security-grid"><section class="sg-admin-panel"><div class="stat-icon">${ico('lock')}</div><h3>PIN Nakes</h3><p>${escapeHtml(pinState)}. PIN tidak pernah ditampilkan kembali; database hanya menyimpan hash.</p><div class="sx-security-state">${sxBadge(pinState,hasPin===true?'green':hasPin===false?'gold':'gray')}<small>${escapeHtml(grant)}</small></div>${sgAdminButton('pin-change',hasPin?'Ganti PIN':'Atur PIN','key','primary')}</section><section class="sg-admin-panel"><div class="stat-icon">${ico('mail')}</div><h3>Password akun</h3><p>Password lama tidak dapat dibaca. Kirim email reset ke alamat login milik akun ini.</p>${sgAdminButton('self-password-reset','Kirim tautan reset','mail','primary')}</section></div>
     <div class="sg-admin-table-foot">Untuk menjaga jejak audit, gunakan akun individual dan jangan membagikan email, password, maupun PIN antarpetugas. Hak akses role dan status akun tetap hanya dapat diubah administrator.</div>`;
 }
@@ -387,16 +399,97 @@ function sxExportReport(type) {
   const data=sxReportData(type); if(!data){toast('Jenis laporan tidak dikenal.','error');return;}
   sxDownloadCsv(`siginjal-${type}-${today()}.csv`,data.headers,data.rows);
 }
+function sxReportTypeTitle(type) {
+  return ({patients:'Direktori Pasien',entries:'Catatan Harian dan Pemantauan ESAS',visits:'Pemeriksaan dan Hasil Visit',cards:'Kartu Komunikasi Pasien',support:'Catatan Pendampingan Pasien',accounts:'Direktori Akun Pengguna',followups:'Tindak Lanjut Layanan',audit:'Audit Aktivitas Sistem'})[type]||'Laporan SiGinjal';
+}
+function sxReportCell(value, header='') {
+  if(value===null||value===undefined||value==='')return '—';
+  if(Array.isArray(value))return value.length?value.map(x=>String(x)).join(' • '):'—';
+  if(typeof value==='object') {
+    const entries=Object.entries(value);
+    if(!entries.length)return '—';
+    const labels={nyeri:'Nyeri',gatal:'Gatal',sesak:'Sesak',mual:'Mual',lelah:'Lelah',cemas:'Cemas',sedih:'Sedih',nafsu_makan:'Nafsu makan',tidur:'Tidur',kesejahteraan:'Kesejahteraan',bp:'Tekanan darah',pulse:'Nadi',rr:'Frekuensi napas',temp:'Suhu',spo2:'SpO₂',weight:'Berat badan',done:'Selesai',total:'Total'};
+    return entries.map(([k,v])=>`${labels[k]||k.replace(/_/g,' ')}: ${typeof v==='object'?JSON.stringify(v):String(v)}`).join(' • ');
+  }
+  if(typeof value==='boolean')return value?'Ya':'Tidak';
+  if(/tanggal|waktu|dibuat/i.test(header)&&typeof value==='string'&&/^\d{4}-\d{2}-\d{2}/.test(value))return sxDateTime(value);
+  return String(value);
+}
+function sxReportRange(type, rows) {
+  const idx={patients:10,entries:2,visits:3,cards:1,support:4,accounts:5,followups:7,audit:0}[type];
+  const values=(rows||[]).map(r=>r[idx]).filter(Boolean).map(v=>new Date(v)).filter(d=>!Number.isNaN(d.getTime())).sort((a,b)=>a-b);
+  if(!values.length)return 'Mengikuti tanggal yang tersedia pada setiap rekam';
+  const date=d=>d.toLocaleDateString('id-ID',{day:'2-digit',month:'long',year:'numeric'});
+  return values.length===1||date(values[0])===date(values[values.length-1])?date(values[0]):`${date(values[0])} sampai ${date(values[values.length-1])}`;
+}
+function sxReportSummary(type) {
+  const patients=(sgAdminData.profiles||[]).filter(p=>p.role==='patient');
+  const followups=sgAdminData.followups||[];
+  const overdue=followups.filter(f=>!['done','cancelled'].includes(f.status)&&f.due_date<today());
+  if(type==='patients')return [['Jumlah pasien',patients.length],['Akun aktif',patients.filter(p=>p.is_active!==false).length],['Akun nonaktif',patients.filter(p=>p.is_active===false).length]];
+  if(type==='entries')return [['Total catatan',sgAdminData.entries.length],['Catatan dengan tanda perhatian yang dilaporkan',sgAdminData.entries.filter(e=>(e.flags||[]).length>0).length],['Catatan bertanda perlu tindak lanjut',sgAdminData.entries.filter(e=>sxReview(e.id)?.review_status==='follow_up').length]];
+  if(type==='visits')return [['Total visit',sgAdminData.visits.length],['Selesai',sgAdminData.visits.filter(v=>v.status==='Selesai').length],['Terjadwal',sgAdminData.visits.filter(v=>v.status==='Terjadwal').length],['Dibatalkan',sgAdminData.visits.filter(v=>v.status==='Dibatalkan').length]];
+  if(type==='cards')return [['Total kartu komunikasi',sgAdminData.communicationCards.length],['Sudah dibahas',(sgAdminData.communicationCards||[]).filter(c=>sxCardReview(c.id)?.status==='discussed').length],['Belum ditandai',(sgAdminData.communicationCards||[]).filter(c=>!sxCardReview(c.id)).length]];
+  if(type==='support')return [['Total catatan pendampingan',sgAdminData.supportNotes.length],['Praktis',sgAdminData.supportNotes.filter(x=>x.section_key==='pendampingan').length],['Spiritual / emosional',sgAdminData.supportNotes.filter(x=>x.section_key==='spiritual').length],['Dialisis',sgAdminData.supportNotes.filter(x=>x.section_key==='dialisis').length],['Akhir hidup',sgAdminData.supportNotes.filter(x=>x.section_key==='akhir').length]];
+  if(type==='accounts')return [['Total akun non-admin',sgAdminData.profiles.filter(p=>['patient','nakes','family'].includes(p.role)).length],['Pasien',sgAdminData.profiles.filter(p=>p.role==='patient').length],['Nakes',sgAdminData.profiles.filter(p=>p.role==='nakes').length],['Keluarga',sgAdminData.profiles.filter(p=>p.role==='family').length]];
+  if(type==='followups')return [['Total tindak lanjut',followups.length],['Belum dikerjakan',followups.filter(f=>f.status==='open').length],['Sedang dikerjakan',followups.filter(f=>f.status==='in_progress').length],['Selesai',followups.filter(f=>f.status==='done').length],['Melewati tenggat',overdue.length]];
+  if(type==='audit')return [['Total aktivitas tercatat',(sgAdminData.auditLogs||[]).length],['Aktor berbeda',new Set((sgAdminData.auditLogs||[]).map(l=>l.actor_id).filter(Boolean)).size],['Jenis tabel berbeda',new Set((sgAdminData.auditLogs||[]).map(l=>l.table_name).filter(Boolean)).size]];
+  return [['Jumlah rekam',0]];
+}
+function sxReportPurpose(type, count) {
+  const purposes={
+    patients:'Dokumen ini menyajikan direktori pasien beserta identitas administratif dan status akun yang tercatat pada SiGinjal.',
+    entries:'Dokumen ini merangkum catatan harian pasien dan input pemantauan ESAS sebagaimana disampaikan pasien, termasuk tanda perhatian dan status peninjauan yang dicatat petugas. Ringkasan ini bukan penilaian klinis otomatis.',
+    visits:'Dokumen ini merangkum jadwal, status, hasil pemeriksaan, tanda vital, dan tindak lanjut visit yang telah dicatat pada sistem.',
+    cards:'Dokumen ini merangkum komunikasi pasien yang berisi keluhan utama, pertanyaan, dukungan yang dibutuhkan, serta status pembahasan oleh petugas.',
+    support:'Dokumen ini menghimpun catatan pendampingan yang tercatat berdasarkan kategori dukungan praktis, spiritual/emosional, keputusan dialisis, dan akhir hidup.',
+    accounts:'Dokumen ini menyajikan daftar akun pengguna dan statusnya untuk keperluan administrasi akses SiGinjal.',
+    followups:'Dokumen ini menyajikan daftar pekerjaan tindak lanjut, tanggal tenggat, penanggung jawab, serta status penyelesaian yang tercatat.',
+    audit:'Dokumen ini menyajikan jejak aktivitas yang terekam pada audit sistem. Log ini mencatat jenis operasi dan nama kolom yang berubah, bukan nilai klinis sebelum atau sesudah perubahan.'
+  };
+  return `${purposes[type]||'Dokumen ini menyajikan data yang tercatat pada sistem SiGinjal.'} Jumlah rekam yang disertakan dalam dokumen ini adalah ${count} baris.`;
+}
 function sxPrintReport(type) {
   const data=sxReportData(type); if(!data){toast('Jenis laporan tidak dikenal.','error');return;}
-  const title=({patients:'Direktori Pasien',entries:'Catatan Harian & ESAS',visits:'Pemeriksaan & Visit',cards:'Kartu Komunikasi',support:'Catatan Pendampingan',accounts:'Akun Pengguna',followups:'Tindak Lanjut',audit:'Audit Aktivitas'})[type]||'Laporan SiGinjal';
-  const table=`<table><thead><tr>${data.headers.map(h=>`<th>${escapeHtml(h)}</th>`).join('')}</tr></thead><tbody>${data.rows.map(row=>`<tr>${row.map(value=>`<td>${escapeHtml(value===null||value===undefined?'':typeof value==='object'?JSON.stringify(value):String(value))}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  if(!data.rows.length){toast('Belum ada data untuk jenis laporan ini.','warn');return;}
+  const identity=sxGetReportIdentity();
+  const title=sxReportTypeTitle(type);
+  const now=new Date();
+  const documentNumber=`SGN/${String(type).toUpperCase()}/${now.getFullYear()}${String(now.getMonth()+1).padStart(2,'0')}${String(now.getDate()).padStart(2,'0')}/${String(now.getHours()).padStart(2,'0')}${String(now.getMinutes()).padStart(2,'0')}${String(now.getSeconds()).padStart(2,'0')}`;
+  const author=cloudProfile?.full_name||currentUser?.name||'Petugas SiGinjal';
+  const role=sgIsAdminUser()?'Administrator':'Tenaga Kesehatan';
+  const summary=sxReportSummary(type);
+  const summaryMarkup=summary.map(([label,value])=>`<div class="summary-item"><span>${escapeHtml(label)}</span><b>${escapeHtml(value)}</b></div>`).join('');
+  const table=`<table class="data-table"><thead><tr><th>No.</th>${data.headers.map(h=>`<th>${escapeHtml(h)}</th>`).join('')}</tr></thead><tbody>${data.rows.map((row,index)=>`<tr><td class="row-no">${index+1}</td>${row.map((value,i)=>`<td>${escapeHtml(sxReportCell(value,data.headers[i]))}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
   const win=window.open('','_blank');
-  if(!win){toast('Popup diblokir. Izinkan popup untuk mencetak laporan.','error');return;}
+  if(!win){toast('Popup diblokir. Izinkan popup agar laporan dapat disimpan sebagai PDF.','error');return;}
+  const facility=identity.facilityName||'NAMA RUMAH SAKIT / FASILITAS KESEHATAN';
+  const address=identity.address||'Alamat fasilitas kesehatan belum diatur';
+  const contact=[identity.phone,identity.email].filter(Boolean).join('  |  ')||'Telepon / email fasilitas belum diatur';
   win.document.open();
-  win.document.write(`<!doctype html><html lang="id"><head><meta charset="utf-8"><title>${escapeHtml(title)} · SiGinjal</title><style>body{font:12px Arial,sans-serif;color:#243a31;padding:24px}h1{font-size:22px;margin:0 0 5px}p{font-size:10px;color:#718178;margin:0 0 18px}table{width:100%;border-collapse:collapse;font-size:9px}th,td{border:1px solid #dfe7e0;padding:7px;text-align:left;vertical-align:top;overflow-wrap:anywhere}th{background:#eef4ef}tr{break-inside:avoid}@media print{body{padding:0}button{display:none}}</style></head><body><h1>${escapeHtml(title)}</h1><p>SiGinjal · dibuat ${new Date().toLocaleString('id-ID')} · ${data.rows.length} baris</p>${table}<script>window.addEventListener('load',()=>window.print())<\/script></body></html>`);
+  win.document.write(`<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)} · SiGinjal</title><style>
+    *{box-sizing:border-box}html,body{margin:0;padding:0;color:#172e2b;font-family:Arial,Helvetica,sans-serif;font-size:10pt;line-height:1.45;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    @page{size:A4 landscape;margin:14mm 12mm 15mm}
+    body{padding:0 0 18mm}.letterhead{display:grid;grid-template-columns:60px 1fr;gap:13px;align-items:center;padding:0 0 12px;border-bottom:3px double #1f514a;margin-bottom:18px}.logo{width:56px;height:56px;border:2px solid #1f514a;color:#1f514a;display:grid;place-items:center;font-size:17px;font-weight:800;letter-spacing:-1px}.facility{text-align:center}.facility h1{margin:0 0 3px;font-size:18px;letter-spacing:.04em;text-transform:uppercase}.facility .address,.facility .contact{font-size:9px;color:#455d57;margin:1px 0}.system-tag{font-size:8px;font-weight:bold;letter-spacing:.13em;color:#52756d;text-transform:uppercase;margin-bottom:3px}
+    .document-title{text-align:center;margin:0 0 14px}.document-title h2{font-size:16px;text-transform:uppercase;text-decoration:underline;text-underline-offset:5px;margin:0 0 8px;letter-spacing:.04em}.doc-meta{width:100%;border-collapse:collapse;margin:0 0 12px}.doc-meta td{border:0;padding:2px 5px;font-size:9px;vertical-align:top}.doc-meta td:first-child{width:135px;color:#5b6d66}.section{margin:15px 0}.section h3{font-size:11px;margin:0 0 6px;text-transform:uppercase;letter-spacing:.045em;color:#1f514a;border-bottom:1px solid #aabeb5;padding-bottom:4px}.purpose{font-size:9.5px;margin:0}.summary-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}.summary-item{border:1px solid #d3ded8;padding:8px 9px;min-height:47px;break-inside:avoid}.summary-item span{display:block;font-size:8px;color:#586d65;margin-bottom:3px}.summary-item b{font-size:13px;color:#1d4942}.data-table{width:100%;border-collapse:collapse;table-layout:auto;font-size:7.8px}.data-table th,.data-table td{border:1px solid #aebeb6;padding:5px;text-align:left;vertical-align:top;overflow-wrap:anywhere;word-break:normal}.data-table th{background:#eaf1ed;color:#193e37;font-size:7.3px;text-transform:uppercase;letter-spacing:.02em}.data-table tr{break-inside:avoid}.data-table thead{display:table-header-group}.data-table .row-no{width:24px;text-align:center}.sign-grid{display:grid;grid-template-columns:1fr 1fr;gap:30px;margin:28px 7% 0;break-inside:avoid}.sign-box{text-align:center;min-height:125px;font-size:9px}.sign-title{margin-bottom:5px}.sign-space{height:68px}.sign-name{display:inline-block;min-width:190px;padding-top:4px;border-top:1px solid #223a34;font-weight:bold}.sign-role{font-size:8px;color:#5e7068;margin-top:3px}.document-note{font-size:8px;color:#586b63;margin-top:18px;border-top:1px solid #cbd7d0;padding-top:7px}.page-footer{position:fixed;bottom:-10mm;left:0;right:0;border-top:1px solid #c9d5ce;padding-top:4px;display:flex;justify-content:space-between;font-size:7px;color:#61736b;background:#fff}.kop-warning{font-size:8px;color:#8b4d29;text-align:center;margin:0 0 7px}.confidential{font-weight:bold;letter-spacing:.08em;text-transform:uppercase;color:#375b53}
+    @media screen{body{padding:14mm;background:#f0f3f0}.paper{background:#fff;max-width:1100px;margin:auto;padding:17mm 15mm;box-shadow:0 8px 35px #1a33251a}.page-footer{position:static;margin-top:24px}.toolbar{max-width:1100px;margin:0 auto 12px;text-align:right}.toolbar button{border:0;background:#174f4a;color:white;border-radius:7px;padding:9px 14px;font-weight:bold;cursor:pointer}}
+    @media print{.toolbar{display:none}.paper{padding:0}.page-footer{position:fixed}.data-table{font-size:7.4px}}
+    </style></head><body><div class="toolbar"><button onclick="window.print()">Cetak / Simpan sebagai PDF</button></div><main class="paper">
+    <header class="letterhead"><div class="logo">SG</div><div class="facility"><div class="system-tag">SiGinjal · Sistem Pendampingan Ginjal</div><h1>${escapeHtml(facility)}</h1><p class="address">${escapeHtml(address)}</p><p class="contact">${escapeHtml(contact)}</p></div></header>
+    ${identity.facilityName?'':'<p class="kop-warning">KOP FASILITAS BELUM DIATUR — lengkapi identitas fasilitas pada halaman Laporan sebelum dokumen digunakan secara resmi.</p>'}
+    <div class="document-title"><h2>Laporan ${escapeHtml(title)}</h2><div class="confidential">Dokumen internal · Informasi pasien bersifat rahasia</div></div>
+    <table class="doc-meta"><tbody><tr><td>Nomor dokumen</td><td>: ${escapeHtml(documentNumber)}</td><td>Tanggal diterbitkan</td><td>: ${escapeHtml(now.toLocaleString('id-ID',{dateStyle:'long',timeStyle:'short'}))}</td></tr><tr><td>Periode data</td><td>: ${escapeHtml(sxReportRange(type,data.rows))}</td><td>Disusun oleh</td><td>: ${escapeHtml(author)} (${escapeHtml(role)})</td></tr><tr><td>Sumber data</td><td colspan="3">: Database SiGinjal · data yang dapat diakses oleh akun aktif saat dokumen dibuat</td></tr></tbody></table>
+    <section class="section"><h3>I. Maksud dan cakupan laporan</h3><p class="purpose">${escapeHtml(sxReportPurpose(type,data.rows.length))}</p></section>
+    <section class="section"><h3>II. Ringkasan data</h3><div class="summary-grid">${summaryMarkup}</div></section>
+    <section class="section"><h3>III. Rincian data</h3>${table}</section>
+    <section class="section"><h3>IV. Catatan dan pengesahan</h3><p class="purpose">Dokumen ini dihasilkan berdasarkan data yang tersimpan pada sistem pada waktu penerbitan. Informasi yang kosong ditampilkan sebagai tanda belum tersedia dan tidak ditafsirkan sebagai kondisi klinis. Penilaian, keputusan, dan tindak lanjut medis tetap menjadi kewenangan tenaga kesehatan yang berwenang.</p>
+    <div class="sign-grid"><div class="sign-box"><div class="sign-title">Disusun oleh,</div><div class="sign-space"></div><div class="sign-name">${escapeHtml(author)}</div><div class="sign-role">${escapeHtml(role)}</div></div><div class="sign-box"><div class="sign-title">Mengetahui / Menyetujui,</div><div class="sign-space"></div><div class="sign-name">Nama dan tanda tangan pejabat berwenang</div><div class="sign-role">Jabatan / unit kerja</div></div></div></section>
+    <p class="document-note">SiGinjal — Sistem Pendampingan Ginjal. Dokumen ini berisi data pribadi dan/atau informasi kesehatan. Penggunaan, pencetakan, penyimpanan, dan distribusi wajib mengikuti kebijakan kerahasiaan serta tata kelola rekam medis fasilitas kesehatan.</p>
+    </main><footer class="page-footer"><span>Nomor: ${escapeHtml(documentNumber)}</span><span>SiGinjal · Dokumen internal dan rahasia</span></footer><script>window.addEventListener('load',()=>setTimeout(()=>window.print(),350));<\/script></body></html>`);
   win.document.close();
+  toast('Laporan siap. Pada dialog cetak, pilih “Simpan sebagai PDF”.');
 }
+
 
 /* Navigation and filtering events for the expanded workspace. */
 document.addEventListener('change',event=>{
@@ -427,6 +520,10 @@ document.addEventListener('change',event=>{
 
 document.addEventListener('click',async event=>{
   const button=event.target.closest('[data-sga]'); if(!button||!sgIsStaffUser())return;
+  if(button.dataset.sga==='report-identity-clear') {
+    if(confirm('Hapus identitas kop laporan yang tersimpan pada browser ini?')){localStorage.removeItem('siginjal_report_identity_v1');renderPage();toast('Identitas kop laporan dihapus.');}
+    return;
+  }
   const action=button.dataset.sga,id=button.dataset.id;
   if(action==='followup-new'){if(await ensureAdminPin())sxFollowupModal(null,button.dataset.patientId||'');return;}
   if(action==='followup-from-entry'){const e=sgAdminData.entries.find(x=>x.id===id);if(e&&await ensureAdminPin())sxFollowupModal(null,e.patient_id,e.id);return;}
@@ -440,6 +537,7 @@ document.addEventListener('click',async event=>{
   if(action==='followup-delete'){if(await ensureAdminPin())await sgAdminDelete('care_followups',id,'tindak lanjut');return;}
   if(action==='attention-review'){if(await ensureAdminPin())sxAttentionModal(id);return;}
   if(action==='card-review'){if(await ensureAdminPin())sxCardReviewModal(id);return;}
+  if(action==='own-profile-edit'){showOwnProfileEditor();return;}
   if(action==='pin-change'){sxOpenPinModal();return;}
   if(action==='self-password-reset'){const {data:{session}}=await supabaseClient.auth.getSession();if(!session?.user?.email){toast('Email sesi tidak tersedia.','error');return;}if(confirm(`Kirim tautan reset password ke ${session.user.email}?`)){const {error}=await supabaseClient.auth.resetPasswordForEmail(session.user.email,{redirectTo:`${location.origin}${location.pathname}`});if(error)toast(error.message,'error');else toast('Tautan reset password dikirim ke email akun ini.');}return;}
   if(action==='report-export'){sxExportReport(button.dataset.report);return;}
@@ -449,6 +547,15 @@ document.addEventListener('click',async event=>{
 document.addEventListener('submit',async event=>{
   const form=event.target;
   if(!form)return;
+  if(form.id==='sxReportIdentityForm') {
+    event.preventDefault();event.stopPropagation();
+    const d=new FormData(form);
+    const identity={facilityName:String(d.get('facility_name')||'').trim(),address:String(d.get('address')||'').trim(),phone:String(d.get('phone')||'').trim(),email:String(d.get('email')||'').trim()};
+    if(!identity.facilityName){toast('Nama rumah sakit / fasilitas kesehatan wajib diisi.','error');return;}
+    try{localStorage.setItem('siginjal_report_identity_v1',JSON.stringify(identity));renderPage();toast('Identitas kop laporan tersimpan pada perangkat ini.');}
+    catch(error){console.error(error);toast('Identitas kop gagal disimpan di browser.','error');}
+    return;
+  }
   if(form.id==='sxFollowupForm') {
     event.preventDefault();event.stopPropagation();
     if(!(await sgAdminEnsureStaffSession())||!(await ensureAdminPin()))return;
@@ -487,7 +594,7 @@ document.addEventListener('submit',async event=>{
     if(!/^\d{6,12}$/.test(next)){toast('PIN harus terdiri dari 6–12 angka.','error');return;}
     if(next!==String(d.get('confirm_pin')||'')){toast('Konfirmasi PIN tidak sama.','error');return;}
     const submit=form.querySelector('button[type="submit"]');if(submit)submit.disabled=true;
-    try{const {data,error}=await supabaseClient.rpc('set_my_nakes_pin',{p_new_pin:next,p_current_pin:String(d.get('current_pin')||'')||null});if(error)throw error;if(data!==true)throw new Error('PIN saat ini tidak sesuai atau akun tidak memenuhi syarat.');sgAdminPinUntil=0;$('#modalRoot').innerHTML='';await sxLoadSecurityStatus();go('admin-profile');toast('PIN berhasil diperbarui.');}
+    try{const {data,error}=await supabaseClient.rpc('set_my_nakes_pin',{p_new_pin:next,p_current_pin:String(d.get('current_pin')||'')||null});if(error)throw error;if(data!==true)throw new Error('PIN saat ini tidak sesuai atau akun tidak memenuhi syarat.');$('#modalRoot').innerHTML='';await sxLoadSecurityStatus();go('admin-profile');toast('PIN berhasil diperbarui.');}
     catch(error){console.error(error);toast(error.message||'PIN gagal diperbarui.','error');if(submit)submit.disabled=false;}return;
   }
 });

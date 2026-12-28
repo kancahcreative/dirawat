@@ -132,8 +132,14 @@ create table if not exists public.nakes_access_credentials (
 create table if not exists public.nakes_pin_grants (
   user_id uuid primary key references public.profiles(id) on delete cascade,
   expires_at timestamptz not null,
-  verified_at timestamptz not null default now()
+  verified_at timestamptz not null default now(),
+  session_id text not null default ''
 );
+
+-- PIN grant terikat pada satu sesi Supabase Auth, bukan TTL 10 menit.
+-- ALTER menjaga kompatibilitas ketika schema dijalankan pada project lama.
+alter table public.nakes_pin_grants
+  add column if not exists session_id text not null default '';
 
 create index if not exists patient_care_team_professional_idx on public.patient_care_team(professional_id, active);
 -- Aturan penugasan 1:1: setiap pasien maksimal memiliki satu nakes aktif,
@@ -177,23 +183,38 @@ returns boolean language sql stable security definer set search_path = public, a
 as $$
   select exists (
     select 1 from public.nakes_pin_grants g
-    where g.user_id = auth.uid() and g.expires_at > now()
+    where g.user_id = auth.uid()
+      and g.session_id = coalesce(auth.jwt()->>'session_id', '')
+      and g.session_id <> ''
+      and exists (
+        select 1 from auth.sessions s
+        where s.id::text = g.session_id and s.user_id = g.user_id
+      )
+      and g.expires_at > now()
   )
 $$;
 
 create or replace function public.verify_nakes_pin(p_pin text)
 returns boolean language plpgsql security definer set search_path = public, auth, extensions
 as $$
-declare stored_hash text; user_role text;
+declare
+  stored_hash text;
+  user_role text;
+  user_active boolean;
+  current_session_id text := coalesce(auth.jwt()->>'session_id', '');
 begin
-  if auth.uid() is null or coalesce(p_pin, '') = '' then return false; end if;
-  select role into user_role from public.profiles where id = auth.uid();
-  if user_role not in ('nakes','admin') then return false; end if;
+  if auth.uid() is null or coalesce(p_pin, '') = '' or current_session_id = '' then return false; end if;
+  select role, is_active into user_role, user_active from public.profiles where id = auth.uid();
+  if user_role not in ('nakes','admin') or user_active is distinct from true then return false; end if;
+  if not exists (select 1 from auth.sessions s where s.id::text = current_session_id and s.user_id = auth.uid()) then return false; end if;
   select pin_hash into stored_hash from public.nakes_access_credentials where user_id = auth.uid();
   if stored_hash is null or crypt(p_pin, stored_hash) <> stored_hash then return false; end if;
-  insert into public.nakes_pin_grants(user_id, expires_at, verified_at)
-  values (auth.uid(), now() + interval '10 minutes', now())
-  on conflict (user_id) do update set expires_at = excluded.expires_at, verified_at = excluded.verified_at;
+  insert into public.nakes_pin_grants(user_id, expires_at, verified_at, session_id)
+  values (auth.uid(), 'infinity'::timestamptz, now(), current_session_id)
+  on conflict (user_id) do update
+    set expires_at = 'infinity'::timestamptz,
+        verified_at = excluded.verified_at,
+        session_id = excluded.session_id;
   return true;
 end;
 $$;
@@ -747,16 +768,26 @@ declare
   v_role text;
   v_active boolean;
   v_has_pin boolean;
-  v_expires timestamptz;
+  v_verified boolean := false;
+  v_session_id text := coalesce(auth.jwt()->>'session_id', '');
 begin
-  if auth.uid() is null then return jsonb_build_object('pin_configured',false,'pin_verified_until',null); end if;
+  if auth.uid() is null then
+    return jsonb_build_object('pin_configured',false,'pin_verified',false,'pin_verified_until',null);
+  end if;
   select role,is_active into v_role,v_active from public.profiles where id = auth.uid();
   if v_role not in ('nakes','admin') or v_active is distinct from true then
-    return jsonb_build_object('pin_configured',false,'pin_verified_until',null);
+    return jsonb_build_object('pin_configured',false,'pin_verified',false,'pin_verified_until',null);
   end if;
   select exists(select 1 from public.nakes_access_credentials c where c.user_id=auth.uid()) into v_has_pin;
-  select expires_at into v_expires from public.nakes_pin_grants g where g.user_id=auth.uid() and g.expires_at>now();
-  return jsonb_build_object('pin_configured',v_has_pin,'pin_verified_until',v_expires);
+  select exists(
+    select 1 from public.nakes_pin_grants g
+    where g.user_id=auth.uid()
+      and g.session_id=v_session_id
+      and v_session_id <> ''
+      and exists (select 1 from auth.sessions s where s.id::text=g.session_id and s.user_id=g.user_id)
+      and g.expires_at>now()
+  ) into v_verified;
+  return jsonb_build_object('pin_configured',v_has_pin,'pin_verified',v_verified,'pin_verified_until',null);
 end;
 $$;
 revoke all on function public.get_my_nakes_security_status() from public;
@@ -859,7 +890,7 @@ begin
   end if;
 
   if not public.has_valid_nakes_pin() then
-    raise exception 'Verifikasi PIN sudah kedaluwarsa. Verifikasi PIN Nakes lalu coba simpan kembali.' using errcode = '42501';
+    raise exception 'Verifikasi PIN diperlukan untuk sesi login ini. Verifikasi PIN Nakes lalu coba simpan kembali.' using errcode = '42501';
   end if;
 
   if nullif(trim(coalesce(p_full_name, '')), '') is null then
