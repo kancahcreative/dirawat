@@ -2,6 +2,9 @@
 <html lang="id">
 <head>
 <meta charset="utf-8" />
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+<meta http-equiv="Pragma" content="no-cache" />
+<meta http-equiv="Expires" content="0" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="theme-color" content="#174f4a" />
 <title>SiGinjal — Sistem Pendampingan Ginjal</title>
@@ -427,7 +430,7 @@ if(!supabaseConfigured){$('.demo-options')?.classList.add('hide');$('#loginSubmi
 else if(!cloudEnabled){$('#loginSubmit').disabled=true;$('#connectionNotice').textContent='Konfigurasi tersedia tetapi SDK Supabase gagal dimuat. Periksa koneksi internet, lalu muat ulang halaman.';}
 if(cloudEnabled){$('#connectionNotice').textContent='Profil, catatan harian, jadwal, dan hasil visit dikelola melalui Supabase. Nakes harus diverifikasi administrator sebelum mengelola data.';supabaseClient.auth.getSession().then(async({data,error})=>{if(error)throw error;if(data.session){await initializeCloudSession(data.session);openApp(cloudProfile.role==='admin'?'nakes':cloudProfile.role,normalizeProfile({...cloudProfile},data.session.user.email));}}).catch(err=>{console.error(err);toast('Sesi Supabase tidak dapat dipulihkan. Silakan masuk kembali.','error')});}
 </script>
-<script src="admin-dashboard.js?v=20261228-first-render-fix"></script>
-<script src="nakes-workspace.js?v=20261228-first-render-fix"></script>
+<script src="admin-dashboard.js?v=20261228-patient-profile-save-rpc-v2"></script>
+<script src="nakes-workspace.js?v=20261228-patient-profile-save-rpc-v2"></script>
 </body>
 </html>

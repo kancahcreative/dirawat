@@ -187,3 +187,10 @@ Paket ini telah diperiksa secara statis untuk sintaks JavaScript dan struktur HT
 - Semua koleksi dashboard Nakes (`profiles`, `entries`, `visits`, `followups`, tinjauan, audit, dan relasi lainnya) diinisialisasi sebagai array sebelum halaman pertama dirender.
 - Status loading disiapkan sebelum pembuka aplikasi melakukan render sinkron, sehingga halaman tidak mencoba menjalankan `.filter()` pada data yang belum dimuat.
 - Perbaikan ini hanya pada frontend JavaScript dan **tidak memerlukan migrasi SQL tambahan**.
+
+
+## Hotfix penyimpanan profil pasien Nakes/Admin (28 Desember 2026)
+
+Pembaruan ini mengganti tombol Simpan profil pasien menjadi aksi klik khusus (bukan submit form/native navigation) dan menyimpan perubahan melalui RPC `update_patient_profile_from_workspace`. Fungsi database membatasi perubahan pada kolom profil pasien dan memeriksa role Nakes/Admin aktif serta grant PIN di sisi server.
+
+**Wajib:** jalankan `patient-profile-save-fix.sql` satu kali di Supabase SQL Editor sebelum menguji tombol Simpan. File yang sama juga disertakan pada bagian akhir `supabase-schema.sql`. Deploy ulang seluruh folder project, terutama `index.html`, `admin-dashboard.js`, dan `nakes-workspace.js`. Query versi script sudah diganti agar browser meminta file JavaScript baru. Jika SQL migration belum dijalankan, aplikasi akan menampilkan pesan yang menyebutkan file SQL yang perlu dipasang; sesi login tidak dihapus ketika simpan gagal.

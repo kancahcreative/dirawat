@@ -404,17 +404,99 @@ function openAdminPatientEdit(id) {
   const p = sgAdminData.profiles.find(x=>x.id===id);
   if (!p) return;
   sgAdminModal(`${sgAdminModalHead('Data pasien','Edit profil pasien','Perbarui data identitas dan informasi perawatan. Riwayat pemeriksaan tidak ikut diubah.')}
-    <form id="sgPatientForm"><input type="hidden" name="id" value="${escapeHtml(p.id)}"><div class="form-grid">
-      <div class="field full"><label>Nama lengkap</label><input name="full_name" required value="${escapeHtml(p.full_name||'')}"></div>
+    <form id="sgPatientForm" autocomplete="off"><input type="hidden" name="id" value="${escapeHtml(p.id)}"><div class="form-grid">
+      <div class="field full"><label>Nama lengkap</label><input name="full_name" required maxlength="160" value="${escapeHtml(p.full_name||'')}"></div>
       <div class="field full"><label>Email akun</label><input value="${escapeHtml(p.email||'')}" disabled><small class="muted">Email autentikasi dikelola oleh Supabase Auth.</small></div>
       <div class="field"><label>Usia</label><input name="age" type="number" min="0" max="120" value="${p.age??''}"></div>
       <div class="field"><label>Jenis kelamin</label><select name="gender"><option value="">Belum diisi</option><option ${p.gender==='Perempuan'?'selected':''}>Perempuan</option><option ${p.gender==='Laki-laki'?'selected':''}>Laki-laki</option></select></div>
       <div class="field"><label>No. rekam medis</label><input name="medical_record_number" value="${escapeHtml(p.medical_record_number||'')}"></div>
       <div class="field"><label>Status perawatan</label><select name="care_status">${['Belum ditentukan','Hemodialisa','CAPD','Tanpa cuci darah'].map(s=>`<option ${p.care_status===s?'selected':''}>${s}</option>`).join('')}</select></div>
-      <div class="field"><label>Berat kering (kg)</label><input name="dry_weight_kg" type="number" step="0.1" value="${p.dry_weight_kg??''}"></div>
-      <div class="field"><label>Batas cairan (ml)</label><input name="fluid_limit_ml" type="number" value="${p.fluid_limit_ml??''}"></div>
+      <div class="field"><label>Berat kering (kg)</label><input name="dry_weight_kg" type="number" min="0" step="0.1" value="${p.dry_weight_kg??''}"></div>
+      <div class="field"><label>Batas cairan (ml)</label><input name="fluid_limit_ml" type="number" min="0" step="1" value="${p.fluid_limit_ml??''}"></div>
       <div class="field full"><label>Alamat</label><textarea name="address">${escapeHtml(p.address||'')}</textarea></div>
-    </div><div class="form-footer"><button type="button" class="btn secondary" data-sga-close>Batal</button><button type="submit" class="btn">Simpan perubahan</button></div></form>`);
+    </div><div class="form-footer"><button type="button" class="btn secondary" data-sga-close>Batal</button><button id="sgPatientSaveButton" type="button" class="btn">Simpan perubahan</button></div></form>`);
+
+  const form = $('#sgPatientForm');
+  const saveButton = $('#sgPatientSaveButton');
+  // Enter-key submission is deliberately blocked. Saving is handled by a button
+  // click below, so an old/stale delegated submit listener cannot navigate away.
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  });
+  saveButton.addEventListener('click', event => {
+    event.preventDefault();
+    sgAdminSavePatientProfile(form, saveButton);
+  });
+}
+
+async function sgAdminSavePatientProfile(form, button) {
+  if (!form || !button || button.disabled) return;
+  if (!form.reportValidity()) return;
+  const originalLabel = button.textContent;
+  const submitted = new FormData(form); // snapshot before a possible PIN prompt replaces the modal
+  button.disabled = true;
+  button.textContent = 'Menyimpan…';
+  button.setAttribute('aria-busy', 'true');
+  try {
+    if (!(await sgAdminEnsureStaffSession())) return;
+    if (!(await ensureAdminPin())) return;
+
+    const { data: sessionData, error: sessionError } = await supabaseClient.auth.getSession();
+    if (sessionError) throw sessionError;
+    const session = sessionData?.session;
+    if (!session?.user?.id) throw new Error('Sesi login sudah berakhir. Tidak ada perubahan yang dikirim. Silakan masuk kembali.');
+    if (session.user.id !== cloudSessionUser?.id) throw new Error('Sesi akun berubah. Data tidak disimpan; silakan masuk kembali dengan akun Nakes yang benar.');
+
+    const rawAge = String(submitted.get('age') ?? '').trim();
+    const rawDryWeight = String(submitted.get('dry_weight_kg') ?? '').trim();
+    const rawFluidLimit = String(submitted.get('fluid_limit_ml') ?? '').trim();
+    const params = {
+      p_patient_id: String(submitted.get('id') || ''),
+      p_full_name: String(submitted.get('full_name') || '').trim(),
+      p_age: rawAge === '' ? null : Number(rawAge),
+      p_gender: String(submitted.get('gender') || '').trim() || null,
+      p_medical_record_number: String(submitted.get('medical_record_number') || '').trim() || null,
+      p_care_status: String(submitted.get('care_status') || 'Belum ditentukan').trim(),
+      p_dry_weight_kg: rawDryWeight === '' ? null : Number(rawDryWeight),
+      p_fluid_limit_ml: rawFluidLimit === '' ? null : Number(rawFluidLimit),
+      p_address: String(submitted.get('address') || '').trim() || null
+    };
+    if (!params.p_patient_id) throw new Error('ID pasien tidak ditemukan. Tutup lalu buka kembali detail pasien.');
+
+    // A restricted SECURITY DEFINER RPC performs the write after checking role + PIN.
+    // This avoids depending on a possibly stale client-side profiles UPDATE policy.
+    const { data: updatedProfile, error } = await supabaseClient.rpc('update_patient_profile_from_workspace', params);
+    if (error) {
+      if (error.code === 'PGRST202' || /function .*update_patient_profile_from_workspace.*not found/i.test(error.message || '')) {
+        throw new Error('Fungsi penyimpanan belum terpasang di Supabase. Jalankan patient-profile-save-fix.sql satu kali di SQL Editor.');
+      }
+      throw error;
+    }
+    if (!updatedProfile || !updatedProfile.id) throw new Error('Supabase tidak mengembalikan profil yang diperbarui. Data belum dikonfirmasi tersimpan.');
+
+    const previous = sgAdminData.profiles.find(profile => profile.id === params.p_patient_id) || {};
+    const merged = { ...previous, ...updatedProfile };
+    sgAdminData.profiles = sgAdminData.profiles.map(profile => profile.id === merged.id ? merged : profile);
+    cloudPatientList = (cloudPatientList || []).map(profile => profile.id === merged.id ? normalizeProfile({ ...profile, ...merged }, profile.email || '') : profile);
+    if (cloudActivePatientId === merged.id) {
+      cloudActivePatientProfile = normalizeProfile({ ...(cloudActivePatientProfile || {}), ...merged }, previous.email || '');
+    }
+    if (currentUser?.id === merged.id) currentUser = normalizeProfile({ ...currentUser, ...merged }, previous.email || '');
+
+    $('#modalRoot').innerHTML = '';
+    if (sgIsStaffUser()) renderPage();
+    toast(`Nama dan data ${merged.full_name || 'pasien'} berhasil disimpan.`);
+  } catch (error) {
+    console.error('SiGinjal patient profile save failed:', error);
+    toast(error.message || 'Data pasien gagal disimpan. Sesi Nakes tidak dihapus; periksa izin database dan PIN.', 'error');
+  } finally {
+    if (button.isConnected) {
+      button.disabled = false;
+      button.textContent = originalLabel;
+      button.removeAttribute('aria-busy');
+    }
+  }
 }
 async function ensureAdminPin() {
   if (sgAdminPinUntil > Date.now()) return true;
@@ -615,7 +697,7 @@ document.addEventListener('click', async event => {
   if(action==='link-delete') { if(await ensureAdminPin())await sgAdminDelete('patient_links',id,'relasi keluarga'); return; }
 });
 
-const sgAdminManagedForms = new Set(['sgInviteForm','sgPatientForm','sgVisitForm','sgEntryForm','sgSupportForm','sgCardForm','sgRoleForm','sgTeamForm','sgLinkForm']);
+const sgAdminManagedForms = new Set(['sgInviteForm','sgVisitForm','sgEntryForm','sgSupportForm','sgCardForm','sgRoleForm','sgTeamForm','sgLinkForm']);
 document.addEventListener('submit', async event => {
   const form=event.target;
   if(!form || !sgAdminManagedForms.has(form.id))return;
@@ -627,16 +709,6 @@ document.addEventListener('submit', async event => {
     event.preventDefault(); await sgAdminSave(form,async data=>{
       const payload={email:String(data.get('email')).trim().toLowerCase(),full_name:String(data.get('full_name')).trim(),age:data.get('age')?Number(data.get('age')):null,gender:data.get('gender')||null,medical_record_number:String(data.get('medical_record_number')||'').trim()||null,care_status:data.get('care_status')||'Belum ditentukan',created_by:cloudSessionUser.id};
       const {error}=await supabaseClient.from('patient_invitations').insert(payload);if(error)throw error;
-    }); return;
-  }
-  if(form.id==='sgPatientForm') {
-    event.preventDefault(); if(!(await ensureAdminPin()))return; await sgAdminSave(form,async data=>{
-      const id=data.get('id');const payload={full_name:String(data.get('full_name')).trim(),age:data.get('age')===''?null:Number(data.get('age')),gender:data.get('gender')||null,medical_record_number:String(data.get('medical_record_number')||'').trim()||null,care_status:data.get('care_status')||'Belum ditentukan',dry_weight_kg:data.get('dry_weight_kg')===''?null:Number(data.get('dry_weight_kg')),fluid_limit_ml:data.get('fluid_limit_ml')===''?null:Number(data.get('fluid_limit_ml')),address:String(data.get('address')||'').trim()||null,updated_at:new Date().toISOString()};
-      const {data:updatedProfile,error}=await supabaseClient.from('profiles').update(payload).eq('id',id).select('*').single();
-      if(error)throw error;
-      if(!updatedProfile)throw new Error('Profil pasien tidak berubah. Pastikan PIN masih aktif dan kebijakan akses Supabase sudah diperbarui.');
-      sgAdminData.profiles=sgAdminData.profiles.map(profile=>profile.id===id?{...profile,...updatedProfile}:profile);
-      if(cloudActivePatientId===id)cloudActivePatientProfile=normalizeProfile({...updatedProfile},updatedProfile.email||'');
     }); return;
   }
   if(form.id==='sgVisitForm') {
