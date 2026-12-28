@@ -33,6 +33,126 @@
 .patient-select-wrap label{font-size:11px;font-weight:800;color:var(--ink)}
 .patient-select-wrap select{min-width:210px;max-width:100%;padding:8px 10px;border:1px solid #dce4de;border-radius:9px;background:white;color:var(--ink)}
 @media(max-width:640px){.nav-group-list{gap:11px!important}.nav-group-title{font-size:13px}.nav-subitem{font-size:13px;min-height:38px;font-weight:500}.nav-subitem .icon{width:17px;height:17px;color:#84938d}.nav-subitem.active .icon{color:var(--teal)}.nav-subitem span:last-child{flex:1}.patient-select-wrap{align-items:stretch;flex-direction:column}.patient-select-wrap select{width:100%}}
+/* SiGinjal administrator workspace */
+.sg-admin-page-head{align-items:flex-end;margin-bottom:22px}
+.sg-admin-page-head .page-head-actions{display:flex;gap:8px;flex-wrap:wrap}
+.sg-admin-action{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:36px;padding:8px 11px;border:1px solid transparent;border-radius:9px;font-size:11px;font-weight:700;white-space:nowrap;transition:background .16s,border-color .16s,color .16s}
+.sg-admin-action .icon{width:14px;height:14px}
+.sg-admin-action.quiet{background:#f4f7f4;color:#4d645d;border-color:#edf1ed}
+.sg-admin-action.quiet:hover{background:#eaf2ed;color:var(--teal-dark);border-color:#dce9e0}
+.sg-admin-action.primary{background:var(--teal-dark);color:#fff;border-color:var(--teal-dark)}
+.sg-admin-action.primary:hover{background:#22665c}
+.sg-admin-welcome{position:relative;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr) 82px;gap:20px;align-items:center;padding:27px 29px 20px;margin-bottom:17px;border-radius:19px;background:#174f4a;color:#fff;box-shadow:0 12px 30px rgba(23,79,74,.10)}
+.sg-admin-welcome:before{content:"";position:absolute;width:330px;height:330px;right:3%;top:-245px;border:1px solid rgba(255,255,255,.13);border-radius:50%;box-shadow:0 0 0 38px rgba(255,255,255,.025),0 0 0 76px rgba(255,255,255,.02)}
+.sg-admin-welcome>div{position:relative;z-index:1}
+.sg-admin-kicker{font-size:9px;letter-spacing:.16em;font-weight:800;color:#b5d9ca}
+.sg-admin-welcome h2{margin:9px 0 8px;font-size:clamp(22px,2.5vw,30px);letter-spacing:-.045em;color:#fff}
+.sg-admin-welcome p{max-width:690px;margin:0;color:#d1e3dc;font-size:12px;line-height:1.7}
+.sg-admin-welcome-mark{width:70px;height:70px;border-radius:20px;display:grid;place-items:center;background:rgba(221,240,229,.13);color:#d4eee1}
+.sg-admin-welcome-mark .icon{width:34px;height:34px}
+.sg-admin-welcome-foot{grid-column:1/-1;display:flex;gap:9px;align-items:center;border-top:1px solid rgba(255,255,255,.15);padding-top:13px;margin-top:3px;font-size:10px;color:#a9c9be}
+.sg-admin-welcome-foot b{color:#fff;font-weight:700}
+.sg-admin-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;margin-bottom:17px}
+.sg-admin-metric{min-width:0;padding:17px 18px 16px;border:1px solid var(--line);border-radius:15px;background:#fff;box-shadow:0 3px 13px rgba(24,58,56,.025)}
+.sg-admin-metric-top{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#74837c;font-size:11px;font-weight:700}
+.sg-admin-metric .stat-icon{width:33px;height:33px;border-radius:10px;background:#edf5ef;color:var(--teal);flex:none}
+.sg-admin-metric>strong{display:block;margin:13px 0 3px;color:var(--ink);font-family:var(--display);font-size:28px;letter-spacing:-.045em;line-height:1.1}
+.sg-admin-metric>small{display:block;color:#84928b;font-size:10px}
+.sg-admin-overview-grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(260px,.85fr);gap:14px;margin-bottom:14px}
+.sg-admin-lower-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-bottom:14px}
+.sg-admin-panel{min-width:0;padding:20px 21px;border:1px solid var(--line);border-radius:16px;background:#fff;box-shadow:0 3px 13px rgba(24,58,56,.025)}
+.sg-admin-panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:16px}
+.sg-admin-panel-head h3{margin:4px 0 4px;font-size:16px;letter-spacing:-.035em}
+.sg-admin-panel-head p{margin:0;color:var(--muted);font-size:11px;line-height:1.55}
+.sg-admin-panel-head .eyebrow{font-size:9px}
+.sg-admin-panel-head>.text-link{align-self:center;white-space:nowrap}
+.sg-admin-chart{height:174px;display:flex;align-items:stretch;gap:clamp(9px,2vw,22px);padding:12px 4px 0;border-bottom:1px solid #e9eeea}
+.sg-admin-bar-col{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:7px}
+.sg-admin-bar-value{height:13px;color:#60766d;font-size:9px;font-weight:800}
+.sg-admin-bar-track{width:min(100%,30px);height:126px;display:flex;align-items:flex-end;justify-content:center;border-radius:7px 7px 2px 2px;background:#f1f5f1;overflow:hidden}
+.sg-admin-bar-track i{display:block;width:100%;min-height:2px;border-radius:6px 6px 1px 1px;background:#4e8877}
+.sg-admin-bar-col>span{padding-bottom:9px;color:#829088;font-size:9px;text-transform:capitalize}
+.sg-admin-chart-foot{display:flex;justify-content:space-between;gap:12px;padding-top:11px;color:#839188;font-size:10px}
+.sg-admin-chart-foot b{color:var(--ink);font-size:11px}
+.sg-admin-attention-icon{width:34px;height:34px;display:grid;place-items:center;border-radius:10px;background:#fbf1e4;color:#a57432;flex:none}
+.sg-admin-attention-number{margin:12px 0 0;color:#a57432;font-family:var(--display);font-size:43px;line-height:1;font-weight:800;letter-spacing:-.06em}
+.sg-admin-attention-copy{max-width:230px;margin-top:7px;color:#7c867d;font-size:11px;line-height:1.5}
+.sg-admin-panel-divider{height:1px;background:#edf0ed;margin:17px 0 13px}
+.sg-admin-inline-link{display:flex;justify-content:space-between;align-items:center;gap:8px;color:#6f8078;font-size:10px}
+.sg-admin-inline-link .text-link{font-size:10px}
+.sg-admin-next-visit{display:flex;align-items:center;gap:12px;padding:6px 0 3px}
+.sg-admin-calendar-tile{width:50px;height:56px;flex:none;border-radius:11px;background:#edf5ef;display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--teal-dark)}
+.sg-admin-calendar-tile b{font-family:var(--display);font-size:21px;line-height:1}
+.sg-admin-calendar-tile span{font-size:10px;margin-top:4px}
+.sg-admin-next-details{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
+.sg-admin-next-details b{font-size:12px;color:var(--ink)}
+.sg-admin-next-details span{font-size:11px;color:#60736a}
+.sg-admin-next-details small{font-size:10px;color:#8a9690}
+.sg-admin-small-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.sg-admin-small-stats>div{display:flex;flex-direction:column;gap:3px}
+.sg-admin-small-stats b{font-family:var(--display);font-size:17px;color:var(--ink)}
+.sg-admin-small-stats span{font-size:10px;color:#829087}
+.sg-admin-recent-list{display:flex;flex-direction:column;gap:12px}
+.sg-admin-recent-person,.sg-admin-cell-person{display:flex;align-items:center;gap:10px;min-width:0}
+.sg-admin-avatar{width:34px;height:34px;display:grid;place-items:center;flex:none;border-radius:50%;background:#edf4ef;color:var(--teal-dark);font-family:var(--display);font-size:10px;font-weight:800}
+.sg-admin-recent-person>div,.sg-admin-cell-person>div{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.sg-admin-recent-person b,.sg-admin-cell-person b{overflow:hidden;color:var(--ink);font-size:11px;text-overflow:ellipsis;white-space:nowrap}
+.sg-admin-recent-person small,.sg-admin-cell-person small{overflow:hidden;color:#839087;font-size:9px;text-overflow:ellipsis;white-space:nowrap}
+.sg-admin-table-wrap{width:100%;overflow:auto}
+.sg-admin-table{width:100%;border-collapse:collapse;min-width:720px;text-align:left}
+.sg-admin-table th{padding:10px 12px;background:#f7f9f6;border-bottom:1px solid #e8eee8;color:#75847c;font-size:9px;font-weight:800;letter-spacing:.035em;text-transform:uppercase;white-space:nowrap}
+.sg-admin-table td{padding:12px;border-bottom:1px solid #eff2ee;color:#4f635a;font-size:10px;vertical-align:middle}
+.sg-admin-table tr:last-child td{border-bottom:0}
+.sg-admin-table td>b{color:var(--ink);font-weight:700}
+.sg-admin-table td>small{display:block;margin-top:3px;color:#8a968e;font-size:9px}
+.sg-admin-table .badge{font-size:9px;padding:5px 7px}
+.sg-admin-row-actions{display:flex;gap:5px;justify-content:flex-end;white-space:nowrap}
+.sg-admin-row-actions .sg-admin-action{min-height:29px;padding:6px 8px;font-size:9px}
+.sg-admin-row-actions .sg-admin-action .icon{width:12px;height:12px}
+.sg-admin-panel .sg-admin-table-wrap{margin:0 -2px}
+.sg-admin-recent-visits{margin-bottom:13px}
+.sg-admin-table-foot{padding-top:11px;color:#89958e;font-size:9px;line-height:1.6}
+.sg-admin-list-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:11px;margin-bottom:14px}
+.sg-admin-list-summary>div{display:flex;align-items:baseline;gap:9px;padding:13px 15px;border:1px solid var(--line);border-radius:12px;background:#fff}
+.sg-admin-list-summary b{font-family:var(--display);font-size:20px;letter-spacing:-.04em;color:var(--ink)}
+.sg-admin-list-summary span{color:#7d8a83;font-size:10px}
+.sg-admin-search{display:flex;align-items:center;gap:7px;width:min(290px,45%);min-height:35px;padding:0 10px;border:1px solid #e6ece6;border-radius:9px;background:#fbfcfa;color:#9aa69e}
+.sg-admin-search .icon{width:13px;height:13px;flex:none}
+.sg-admin-search input{width:100%;min-width:0;border:0;outline:0;background:transparent;color:var(--ink);font-size:10px}
+.sg-admin-search input:focus{outline:0}
+.sg-admin-search:focus-within{border-color:#a6c9b8;box-shadow:0 0 0 3px #e9f3ed}
+.sg-admin-table-empty{height:88px;text-align:center!important;color:#8b9890!important}
+.sg-admin-section-gap{margin-top:15px}
+.sg-admin-note-cell{max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sg-admin-score{font-family:var(--display);font-size:15px;font-weight:800;color:var(--ink)}
+.sg-admin-score small{font-family:var(--font);font-size:9px;color:#8a968e}
+.sg-admin-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:130px;padding:18px;text-align:center}
+.sg-admin-empty .empty-icon{margin-bottom:9px}
+.sg-admin-empty b{font-size:11px;color:var(--ink)}
+.sg-admin-empty p{max-width:240px;margin:4px 0 0;color:#87938c;font-size:10px}
+.sg-admin-loading{min-height:260px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#4d655c;text-align:center}
+.sg-admin-loading p{margin:6px 0 0;color:#849189;font-size:11px}
+.sg-admin-spinner{width:28px;height:28px;margin-bottom:12px;border:3px solid #e4eee6;border-top-color:var(--teal);border-radius:50%;animation:sg-spin .8s linear infinite}
+@keyframes sg-spin{to{transform:rotate(360deg)}}
+.sg-admin-last-sync{margin-left:auto;color:#709080;font-size:9px}
+.sg-admin-modal{width:min(100%,650px);padding:23px 24px}
+.sg-admin-modal.wide{width:min(100%,820px)}
+.sg-admin-modal .modal-head h2{margin-bottom:5px}
+.sg-admin-modal .field{margin-bottom:13px}
+.sg-admin-modal .field small{display:block;margin-top:4px;font-size:9px}
+.sg-admin-modal textarea{min-height:76px}
+.sg-admin-modal-note{margin:13px 0 2px;padding:11px 12px;border:1px solid #e8eee7;border-radius:10px;background:#f7faf6;color:#687a70;font-size:10px;line-height:1.6}
+.sg-admin-score-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px;margin-top:8px}
+.sg-admin-score-grid .field{margin:0}
+.sg-admin-score-grid input{padding:8px}
+.sg-admin-check-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
+.sg-admin-check{display:flex;align-items:flex-start;gap:8px;padding:9px 10px;border:1px solid #e9eee9;border-radius:9px;background:#fbfcfa;color:#596e63;font-size:10px;line-height:1.45}
+.sg-admin-check input{margin-top:2px;accent-color:var(--teal);flex:none}
+.sg-invite-login-note{margin:-4px 0 13px;padding:10px 12px;border:1px solid #d7e9dc;border-radius:9px;background:#eff7f0;color:#28664e;font-size:11px;font-weight:700}
+@media(max-width:1150px){.sg-admin-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.sg-admin-overview-grid{grid-template-columns:minmax(0,1.2fr) minmax(230px,.8fr)}}
+@media(max-width:800px){.sg-admin-page-head{align-items:flex-start}.sg-admin-overview-grid,.sg-admin-lower-grid{grid-template-columns:1fr}.sg-admin-panel{padding:17px}.sg-admin-welcome{padding:22px}.sg-admin-welcome-mark{width:58px;height:58px}}
+@media(max-width:520px){.sg-admin-welcome{grid-template-columns:minmax(0,1fr) 48px;gap:8px;padding:19px 17px 15px}.sg-admin-welcome-mark{width:45px;height:45px;border-radius:13px}.sg-admin-welcome-mark .icon{width:24px;height:24px}.sg-admin-welcome h2{font-size:21px}.sg-admin-welcome p{font-size:10px}.sg-admin-metrics{gap:9px}.sg-admin-metric{padding:13px}.sg-admin-metric-top{font-size:9px}.sg-admin-metric .stat-icon{width:29px;height:29px}.sg-admin-metric>strong{font-size:23px;margin-top:10px}.sg-admin-metric>small{font-size:9px}.sg-admin-list-summary{gap:7px}.sg-admin-list-summary>div{display:block;padding:10px}.sg-admin-list-summary b{display:block;font-size:18px}.sg-admin-list-summary span{font-size:9px}.sg-admin-panel-head{flex-wrap:wrap}.sg-admin-panel-head .sg-admin-search{width:100%}.sg-admin-page-head .page-head-actions{width:100%}.sg-admin-page-head .page-head-actions .sg-admin-action{flex:1}.sg-admin-action{font-size:10px}.sg-admin-score-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.sg-admin-check-grid{grid-template-columns:1fr}.sg-admin-modal{padding:18px}.sg-admin-modal .form-grid{grid-template-columns:1fr}.sg-admin-modal .field.full{grid-column:auto}.sg-admin-chart{height:155px}}
+
 </style>
 </head>
 <body>
@@ -216,5 +336,6 @@ if(!supabaseConfigured){$('.demo-options')?.classList.add('hide');$('#loginSubmi
 else if(!cloudEnabled){$('#loginSubmit').disabled=true;$('#connectionNotice').textContent='Konfigurasi tersedia tetapi SDK Supabase gagal dimuat. Periksa koneksi internet, lalu muat ulang halaman.';}
 if(cloudEnabled){$('#connectionNotice').textContent='Profil, catatan harian, jadwal, dan hasil visit dikelola melalui Supabase. Nakes harus diverifikasi administrator sebelum mengelola data.';supabaseClient.auth.getSession().then(async({data,error})=>{if(error)throw error;if(data.session){await initializeCloudSession(data.session);openApp(cloudProfile.role==='admin'?'nakes':cloudProfile.role,normalizeProfile({...cloudProfile},data.session.user.email));}}).catch(err=>{console.error(err);toast('Sesi Supabase tidak dapat dipulihkan. Silakan masuk kembali.','error')});}
 </script>
+<script src="admin-dashboard.js"></script>
 </body>
 </html>

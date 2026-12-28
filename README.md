@@ -95,3 +95,32 @@ Uji Row Level Security untuk setiap peran, termasuk pasien, keluarga, nakes, dan
 ## Pilihan masuk pasien dan perawat
 
 Halaman awal memiliki dua pilihan: **Masuk sebagai Pasien/Keluarga** dan **Masuk sebagai Perawat**. Pilihan ini memeriksa `profiles.role` dari Supabase setelah autentikasi; hanya mengganti tombol tidak memberikan hak akses. Pendaftaran mandiri hanya membuat akun pasien. Akun perawat harus dibuat melalui Supabase Auth dan perannya `nakes` perlu ditetapkan oleh administrator, kemudian ditautkan ke tepat satu pasien melalui `patient_care_team`. Administrator dapat masuk melalui pilihan Perawat.
+
+## 7. Dashboard administrator
+
+Dashboard administrator tersedia setelah akun diberi role `admin`. Jalankan SQL berikut dari Supabase SQL Editor (ganti email dengan email akun admin yang sudah dibuat melalui Supabase Auth):
+
+```sql
+update public.profiles p
+set role = 'admin'
+from auth.users u
+where p.id = u.id and lower(u.email) = lower('admin@rumahsakit.id');
+```
+
+Set PIN administrator untuk perubahan data pemeriksaan. PIN hanya disimpan sebagai hash bcrypt dan diverifikasi melalui fungsi database `verify_nakes_pin`:
+
+```sql
+insert into public.nakes_access_credentials (user_id, pin_hash)
+select id, crypt('GANTI_DENGAN_PIN_RAHASIA', gen_salt('bf'))
+from auth.users where email = 'admin@rumahsakit.id'
+on conflict (user_id) do update
+set pin_hash = excluded.pin_hash, updated_at = now();
+```
+
+Jalankan ulang seluruh `supabase-schema.sql` untuk memasang pembaruan dashboard (kolom email dan status akun, tabel undangan pasien, fungsi redeem undangan, serta policy CRUD administrator). Setelah itu, masuk melalui pilihan **Masuk sebagai Perawat** menggunakan akun ber-role `admin`. Dashboard menampilkan profil pasien, undangan, catatan harian, hasil visit, catatan pendampingan, kartu komunikasi, akun nakes/keluarga, penugasan, dan relasi keluarga.
+
+Admin membuat pasien baru melalui **Undang pasien**. Dashboard membuat tautan pendaftaran sekali pakai yang terikat pada email tujuan; pasien menetapkan kata sandinya sendiri. Pembuatan akun Auth tetap dilakukan oleh pasien melalui undangan, bukan dengan menyimpan service-role key di browser. Pasien yang tidak lagi aktif dapat **diarsipkan**; profil Auth dan seluruh rekam medis tetap dipertahankan. Penghapusan permanen akun Auth harus dilakukan melalui proses backend/retensi data yang disetujui, bukan tombol hapus biasa.
+
+Perubahan data pemeriksaan memerlukan PIN administrator dan tunduk pada grant 10 menit di database. CRUD catatan harian, profil, pendampingan, kartu komunikasi, penugasan, dan relasi keluarga dibatasi oleh Row Level Security administrator.
+
+Sebelum penggunaan dengan data nyata, uji kembali setiap policy RLS, alur undangan, pengarsipan akun, dan akses sesuai persetujuan institusi serta kebijakan retensi rekam medis.

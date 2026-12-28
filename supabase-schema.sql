@@ -7,6 +7,8 @@ create extension if not exists pgcrypto;
 create table if not exists public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   full_name text not null default 'Pengguna',
+  email text,
+  is_active boolean not null default true,
   age integer check (age is null or (age >= 0 and age <= 120)),
   gender text,
   medical_record_number text,
@@ -19,9 +21,30 @@ create table if not exists public.profiles (
   updated_at timestamptz not null default now()
 );
 
+alter table public.profiles add column if not exists email text;
+alter table public.profiles add column if not exists is_active boolean not null default true;
+update public.profiles p set email = u.email from auth.users u where u.id = p.id and p.email is distinct from u.email;
+
 create unique index if not exists profiles_medical_record_number_unique
   on public.profiles(medical_record_number)
   where medical_record_number is not null and medical_record_number <> '';
+
+-- Undangan pendaftaran pasien. Akun Auth tetap dibuat melalui alur sign-up Supabase.
+create table if not exists public.patient_invitations (
+  id uuid primary key default gen_random_uuid(),
+  email text not null,
+  full_name text not null,
+  age integer check (age is null or (age >= 0 and age <= 120)),
+  gender text,
+  medical_record_number text,
+  care_status text not null default 'Belum ditentukan',
+  status text not null default 'pending' check (status in ('pending','accepted','cancelled')),
+  created_by uuid references public.profiles(id) on delete set null,
+  created_at timestamptz not null default now(),
+  accepted_at timestamptz
+);
+create unique index if not exists patient_invitations_pending_email_unique
+  on public.patient_invitations(lower(email)) where status = 'pending';
 
 create table if not exists public.patient_care_team (
   id uuid primary key default gen_random_uuid(),
@@ -128,19 +151,26 @@ create index if not exists communication_cards_patient_date_idx on public.commun
 
 create or replace function public.is_app_admin()
 returns boolean language sql stable security definer set search_path = public, auth
-as $$ select exists (select 1 from public.profiles p where p.id = auth.uid() and p.role = 'admin') $$;
+as $$ select exists (select 1 from public.profiles p where p.id = auth.uid() and p.role = 'admin' and p.is_active = true) $$;
 
 create or replace function public.is_assigned_nakes(target_patient uuid)
 returns boolean language sql stable security definer set search_path = public, auth
-as $$ select exists (select 1 from public.patient_care_team t where t.patient_id = target_patient and t.professional_id = auth.uid() and t.active = true) $$;
+as $$ select exists (select 1 from public.patient_care_team t join public.profiles professional on professional.id = t.professional_id where t.patient_id = target_patient and t.professional_id = auth.uid() and t.active = true and professional.role = 'nakes' and professional.is_active = true) $$;
 
 create or replace function public.is_linked_viewer(target_patient uuid)
 returns boolean language sql stable security definer set search_path = public, auth
-as $$ select exists (select 1 from public.patient_links l where l.patient_id = target_patient and l.viewer_id = auth.uid() and l.status = 'active') $$;
+as $$ select exists (select 1 from public.patient_links l join public.profiles viewer on viewer.id = l.viewer_id where l.patient_id = target_patient and l.viewer_id = auth.uid() and l.status = 'active' and viewer.role = 'family' and viewer.is_active = true) $$;
 
 create or replace function public.can_view_patient(target_patient uuid)
 returns boolean language sql stable security definer set search_path = public, auth
-as $$ select target_patient = auth.uid() or public.is_app_admin() or public.is_assigned_nakes(target_patient) or public.is_linked_viewer(target_patient) $$;
+as $$
+  select public.is_app_admin()
+    or (
+      exists (select 1 from public.profiles target where target.id = target_patient and target.is_active = true)
+      and exists (select 1 from public.profiles viewer where viewer.id = auth.uid() and viewer.is_active = true)
+      and (target_patient = auth.uid() or public.is_assigned_nakes(target_patient) or public.is_linked_viewer(target_patient))
+    )
+$$;
 
 create or replace function public.has_valid_nakes_pin()
 returns boolean language sql stable security definer set search_path = public, auth
@@ -173,17 +203,40 @@ grant execute on function public.verify_nakes_pin(text) to authenticated;
 create or replace function public.handle_new_user()
 returns trigger language plpgsql security definer set search_path = public, auth
 as $$
+declare
+  invitation public.patient_invitations%rowtype;
+  invitation_id uuid;
 begin
-  insert into public.profiles(id, full_name, age, gender, medical_record_number, care_status, role)
+  if coalesce(new.raw_user_meta_data->>'patient_invite_id','') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
+    invitation_id := (new.raw_user_meta_data->>'patient_invite_id')::uuid;
+  end if;
+  if invitation_id is not null then
+    select * into invitation
+    from public.patient_invitations
+    where id = invitation_id
+      and status = 'pending'
+      and lower(email) = lower(new.email)
+    for update;
+  end if;
+
+  insert into public.profiles(id, full_name, email, age, gender, medical_record_number, care_status, role)
   values (
     new.id,
-    coalesce(nullif(new.raw_user_meta_data->>'full_name',''), 'Pengguna'),
-    case when coalesce(new.raw_user_meta_data->>'age','') ~ '^\d+$' then (new.raw_user_meta_data->>'age')::integer else null end,
-    nullif(new.raw_user_meta_data->>'gender',''),
-    nullif(new.raw_user_meta_data->>'medical_record_number',''),
-    coalesce(nullif(new.raw_user_meta_data->>'care_status',''), 'Belum ditentukan'),
+    coalesce(invitation.full_name, nullif(new.raw_user_meta_data->>'full_name',''), 'Pengguna'),
+    new.email,
+    case when invitation.id is not null then invitation.age
+      when coalesce(new.raw_user_meta_data->>'age','') ~ '^\d+$' then (new.raw_user_meta_data->>'age')::integer else null end,
+    coalesce(invitation.gender, nullif(new.raw_user_meta_data->>'gender','')),
+    coalesce(invitation.medical_record_number, nullif(new.raw_user_meta_data->>'medical_record_number','')),
+    coalesce(invitation.care_status, nullif(new.raw_user_meta_data->>'care_status',''), 'Belum ditentukan'),
     'patient'
-  ) on conflict (id) do nothing;
+  ) on conflict (id) do update set email = excluded.email;
+
+  if invitation.id is not null then
+    update public.patient_invitations
+    set status = 'accepted', accepted_at = now()
+    where id = invitation.id;
+  end if;
   return new;
 end;
 $$;
@@ -194,12 +247,31 @@ create trigger on_auth_user_created_si_ginjal
   after insert on auth.users
   for each row execute procedure public.handle_new_user();
 
+create or replace function public.get_patient_invitation(p_invitation_id uuid)
+returns jsonb language sql stable security definer set search_path = public
+as $$
+  -- The public invite lookup returns only the identity needed to display the invitation.
+  -- Clinical/profile fields are copied server-side by handle_new_user() after matching email + token.
+  select jsonb_build_object(
+    'email', i.email,
+    'full_name', i.full_name
+  )
+  from public.patient_invitations i
+  where i.id = p_invitation_id and i.status = 'pending';
+$$;
+revoke all on function public.get_patient_invitation(uuid) from public;
+grant execute on function public.get_patient_invitation(uuid) to anon, authenticated;
+
 create or replace function public.prevent_client_role_change()
 returns trigger language plpgsql set search_path = public, auth
 as $$
 begin
-  if auth.uid() is not null and new.role is distinct from old.role then
-    raise exception 'Role can only be changed by an administrator';
+  if auth.uid() is not null and (
+    new.role is distinct from old.role
+    or new.is_active is distinct from old.is_active
+    or new.email is distinct from old.email
+  ) and not public.is_app_admin() then
+    raise exception 'Role, account status, and account email can only be changed by an administrator';
   end if;
   new.updated_at = now();
   return new;
@@ -219,14 +291,19 @@ alter table public.communication_cards enable row level security;
 -- PIN hash dan grant hanya dapat dibaca/ditulis oleh fungsi SECURITY DEFINER.
 alter table public.nakes_access_credentials enable row level security;
 alter table public.nakes_pin_grants enable row level security;
+alter table public.patient_invitations enable row level security;
+
+drop policy if exists patient_invitations_admin_all on public.patient_invitations;
+create policy patient_invitations_admin_all on public.patient_invitations for all to authenticated
+  using (public.is_app_admin()) with check (public.is_app_admin());
 
 drop policy if exists profiles_select_scoped on public.profiles;
 create policy profiles_select_scoped on public.profiles for select to authenticated
-  using (id = auth.uid() or public.is_app_admin() or public.is_assigned_nakes(id) or public.is_linked_viewer(id));
+  using (public.is_app_admin() or id = auth.uid() or (is_active = true and (public.is_assigned_nakes(id) or public.is_linked_viewer(id))));
 drop policy if exists profiles_update_scoped on public.profiles;
 create policy profiles_update_scoped on public.profiles for update to authenticated
-  using (id = auth.uid() or public.is_app_admin() or public.is_assigned_nakes(id))
-  with check (id = auth.uid() or public.is_app_admin() or public.is_assigned_nakes(id));
+  using (public.is_app_admin() or (is_active = true and (id = auth.uid() or public.is_assigned_nakes(id))))
+  with check (public.is_app_admin() or (is_active = true and (id = auth.uid() or public.is_assigned_nakes(id))));
 
 -- Penugasan nakes/keluarga hanya dapat dibuat atau diubah oleh admin melalui dashboard/backend tepercaya.
 drop policy if exists care_team_select_scoped on public.patient_care_team;
@@ -252,47 +329,54 @@ create policy patient_links_admin_delete on public.patient_links for delete to a
 drop policy if exists daily_entries_select_scoped on public.daily_entries;
 create policy daily_entries_select_scoped on public.daily_entries for select to authenticated using (public.can_view_patient(patient_id));
 drop policy if exists daily_entries_insert_owner on public.daily_entries;
-create policy daily_entries_insert_owner on public.daily_entries for insert to authenticated with check (patient_id = auth.uid());
+create policy daily_entries_insert_owner on public.daily_entries for insert to authenticated with check (public.is_app_admin() or (patient_id = auth.uid() and public.can_view_patient(patient_id)));
 drop policy if exists daily_entries_update_owner on public.daily_entries;
-create policy daily_entries_update_owner on public.daily_entries for update to authenticated using (patient_id = auth.uid()) with check (patient_id = auth.uid());
+create policy daily_entries_update_owner on public.daily_entries for update to authenticated using (public.is_app_admin() or (patient_id = auth.uid() and public.can_view_patient(patient_id))) with check (public.is_app_admin() or (patient_id = auth.uid() and public.can_view_patient(patient_id)));
 drop policy if exists daily_entries_delete_owner on public.daily_entries;
-create policy daily_entries_delete_owner on public.daily_entries for delete to authenticated using (patient_id = auth.uid() or public.is_app_admin());
+create policy daily_entries_delete_owner on public.daily_entries for delete to authenticated using (public.is_app_admin() or (patient_id = auth.uid() and public.can_view_patient(patient_id)));
 
 drop policy if exists support_notes_select_scoped on public.patient_support_notes;
 create policy support_notes_select_scoped on public.patient_support_notes for select to authenticated
   using (public.can_view_patient(patient_id));
 drop policy if exists support_notes_insert_linked on public.patient_support_notes;
 create policy support_notes_insert_linked on public.patient_support_notes for insert to authenticated
-  with check (author_id = auth.uid() and (patient_id = auth.uid() or public.is_assigned_nakes(patient_id) or public.is_linked_viewer(patient_id) or public.is_app_admin()));
+  with check (author_id = auth.uid() and public.can_view_patient(patient_id) and (patient_id = auth.uid() or public.is_assigned_nakes(patient_id) or public.is_linked_viewer(patient_id) or public.is_app_admin()));
+drop policy if exists support_notes_admin_update on public.patient_support_notes;
+create policy support_notes_admin_update on public.patient_support_notes for update to authenticated
+  using (public.is_app_admin()) with check (public.is_app_admin());
 drop policy if exists support_notes_delete_own on public.patient_support_notes;
 create policy support_notes_delete_own on public.patient_support_notes for delete to authenticated
-  using (author_id = auth.uid() or public.is_app_admin());
+  using (public.is_app_admin() or (author_id = auth.uid() and public.can_view_patient(patient_id)));
 
 drop policy if exists communication_cards_select_scoped on public.communication_cards;
 create policy communication_cards_select_scoped on public.communication_cards for select to authenticated
   using (public.can_view_patient(patient_id));
 drop policy if exists communication_cards_insert_linked on public.communication_cards;
 create policy communication_cards_insert_linked on public.communication_cards for insert to authenticated
-  with check (created_by = auth.uid() and (patient_id = auth.uid() or public.is_assigned_nakes(patient_id) or public.is_linked_viewer(patient_id) or public.is_app_admin()));
+  with check (created_by = auth.uid() and public.can_view_patient(patient_id) and (patient_id = auth.uid() or public.is_assigned_nakes(patient_id) or public.is_linked_viewer(patient_id) or public.is_app_admin()));
+drop policy if exists communication_cards_admin_update on public.communication_cards;
+create policy communication_cards_admin_update on public.communication_cards for update to authenticated
+  using (public.is_app_admin()) with check (public.is_app_admin());
 drop policy if exists communication_cards_delete_own on public.communication_cards;
 create policy communication_cards_delete_own on public.communication_cards for delete to authenticated
-  using (created_by = auth.uid() or public.is_app_admin());
+  using (public.is_app_admin() or (created_by = auth.uid() and public.can_view_patient(patient_id)));
 
 drop policy if exists visits_select_scoped on public.visit_records;
 create policy visits_select_scoped on public.visit_records for select to authenticated using (public.can_view_patient(patient_id));
 drop policy if exists visits_insert_nakes on public.visit_records;
-create policy visits_insert_nakes on public.visit_records for insert to authenticated with check (public.has_valid_nakes_pin() and (public.is_assigned_nakes(patient_id) or public.is_app_admin()));
+create policy visits_insert_nakes on public.visit_records for insert to authenticated with check (public.has_valid_nakes_pin() and public.can_view_patient(patient_id) and (public.is_assigned_nakes(patient_id) or public.is_app_admin()));
 drop policy if exists visits_update_nakes on public.visit_records;
-create policy visits_update_nakes on public.visit_records for update to authenticated using (public.has_valid_nakes_pin() and (public.is_assigned_nakes(patient_id) or public.is_app_admin())) with check (public.has_valid_nakes_pin() and (public.is_assigned_nakes(patient_id) or public.is_app_admin()));
+create policy visits_update_nakes on public.visit_records for update to authenticated using (public.has_valid_nakes_pin() and public.can_view_patient(patient_id) and (public.is_assigned_nakes(patient_id) or public.is_app_admin())) with check (public.has_valid_nakes_pin() and public.can_view_patient(patient_id) and (public.is_assigned_nakes(patient_id) or public.is_app_admin()));
 drop policy if exists visits_delete_nakes on public.visit_records;
-create policy visits_delete_nakes on public.visit_records for delete to authenticated using (public.has_valid_nakes_pin() and (public.is_assigned_nakes(patient_id) or public.is_app_admin()));
+create policy visits_delete_nakes on public.visit_records for delete to authenticated using (public.has_valid_nakes_pin() and public.can_view_patient(patient_id) and (public.is_assigned_nakes(patient_id) or public.is_app_admin()));
 
 -- Optional: allow the project API role to use these tables; RLS policies still gate every row.
-grant usage on schema public to authenticated;
+grant usage on schema public to anon, authenticated;
 grant select, update on public.profiles to authenticated;
+grant select, insert, update, delete on public.patient_invitations to authenticated;
 grant select, insert, update, delete on public.patient_care_team to authenticated;
 grant select, insert, update, delete on public.patient_links to authenticated;
 grant select, insert, update, delete on public.daily_entries to authenticated;
 grant select, insert, update, delete on public.visit_records to authenticated;
-grant select, insert, delete on public.patient_support_notes to authenticated;
-grant select, insert, delete on public.communication_cards to authenticated;
+grant select, insert, update, delete on public.patient_support_notes to authenticated;
+grant select, insert, update, delete on public.communication_cards to authenticated;
