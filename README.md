@@ -1,4 +1,4 @@
-# SiGinjal — Sistem Pendampingan Ginjal
+# SiGinjal — Sistem Pendampingan Kesehatan
 
 Website ini menggunakan Supabase sebagai sumber data akun, profil pasien, catatan harian, jadwal dan hasil visit, catatan pendampingan, serta kartu komunikasi. Tidak ada akun pasien, nama pasien, hasil visit, atau catatan harian contoh yang dibuat otomatis di browser. Konten edukasi dan label navigasi tetap merupakan konten aplikasi, sedangkan data yang diisi pengguna dibaca/ditulis ke Supabase.
 
@@ -80,7 +80,7 @@ Jangan gunakan PIN contoh atau memasukkan secret key ke browser.
 - Profil dan peran: `profiles` + Supabase Auth.
 - Penugasan nakes: `patient_care_team`.
 - Relasi keluarga: `patient_links`.
-- Catatan harian dan skor ESAS: `daily_entries`.
+- Catatan harian dan skala gejala: `daily_entries`.
 - Jadwal, hasil pemeriksaan, dan tindak lanjut visit: `visit_records`.
 - Catatan pendampingan yang dibuat pengguna: `patient_support_notes`.
 - Kartu komunikasi yang tersimpan dan dapat dibuka kembali: `communication_cards`.
@@ -117,7 +117,7 @@ on conflict (user_id) do update
 set pin_hash = excluded.pin_hash, updated_at = now();
 ```
 
-Jalankan ulang seluruh `supabase-schema.sql` untuk memasang pembaruan dashboard (kolom email dan status akun, tabel undangan pasien, fungsi redeem undangan, serta policy pusat perawat). Setelah itu, masuk melalui pilihan **Masuk sebagai Perawat** menggunakan akun ber-role `nakes` atau `admin`. Dashboard menampilkan seluruh pasien, detail seluruh data yang diinput pasien, seluruh riwayat catatan harian/ESAS, hasil visit dan tanda vital, pendampingan, kartu komunikasi, akun pasien dan nakes, undangan, penugasan, serta relasi keluarga.
+Jalankan ulang seluruh `supabase-schema.sql` untuk memasang pembaruan dashboard (kolom email dan status akun, tabel undangan pasien, fungsi redeem undangan, serta policy pusat perawat). Setelah itu, masuk melalui pilihan **Masuk sebagai Perawat** menggunakan akun ber-role `nakes` atau `admin`. Dashboard menampilkan seluruh pasien, detail seluruh data yang diinput pasien, seluruh riwayat catatan harian dan skala gejala, hasil visit dan tanda vital, pendampingan, kartu komunikasi, akun pasien dan nakes, undangan, penugasan, serta relasi keluarga.
 
 Admin membuat pasien baru melalui **Undang pasien**. Dashboard membuat tautan pendaftaran sekali pakai yang terikat pada email tujuan; pasien menetapkan kata sandinya sendiri. Pembuatan akun Auth tetap dilakukan oleh pasien melalui undangan, bukan dengan menyimpan service-role key di browser. Pasien yang tidak lagi aktif dapat **diarsipkan**; profil Auth dan seluruh rekam medis tetap dipertahankan. Penghapusan permanen akun Auth harus dilakukan melalui proses backend/retensi data yang disetujui, bukan tombol hapus biasa.
 
@@ -128,7 +128,7 @@ Sebelum penggunaan dengan data nyata, uji kembali setiap policy RLS, alur undang
 
 ### Hak akses pusat perawat
 
-- Nakes aktif dapat membaca seluruh profil pasien, akun nakes/keluarga, undangan, catatan harian, skor ESAS, checklist, tanda perhatian, berat badan, cairan, status dialisis, keluhan, jadwal/hasil visit, tanda vital, catatan pendampingan, kartu komunikasi, relasi keluarga, dan penugasan.
+- Nakes aktif dapat membaca seluruh profil pasien, akun nakes/keluarga, undangan, catatan harian, skala gejala, checklist, tanda perhatian, berat badan, cairan, parameter kondisi yang relevan, keluhan, jadwal/hasil visit, tanda vital, catatan pendampingan, kartu komunikasi, relasi keluarga, dan penugasan.
 - Nakes dapat membuat dan mengelola data pasien serta rekam klinis melalui dashboard setelah verifikasi PIN. PIN cukup diverifikasi satu kali untuk setiap sesi login Supabase. Grant mengikuti `session_id`, tetap aktif setelah refresh, dan tidak berlaku pada sesi login baru.
 - Nakes tidak dapat mengubah role, email autentikasi, atau status aktif/nonaktif akun. Hal tersebut tetap menjadi kewenangan administrator.
 - Kata sandi tidak dapat ditampilkan. Fitur **Kirim tautan reset** mengirim email pemulihan ke pemilik akun. Pastikan URL website tercantum pada Supabase Auth → URL Configuration → Redirect URLs agar tautan kembali ke aplikasi.
@@ -148,8 +148,8 @@ Pembaruan ini memperluas dashboard tenaga kesehatan menjadi 14 modul kerja dan m
 
 1. **Ringkasan** — pasien aktif, input hari ini, visit, catatan bertanda perhatian, dan tindak lanjut terbuka.
 2. **Seluruh pasien** — pencarian dan detail profil pasien lintas penugasan.
-3. **Catatan harian & ESAS** — seluruh input pasien, filter, detail catatan, serta status tinjauan.
-4. **Riwayat & grafik** — tren gejala ESAS, berat badan, cairan, tidur, dan volume input harian menurut periode.
+3. **Catatan harian & skala gejala** — seluruh input pasien, filter, detail catatan, serta status tinjauan.
+4. **Riwayat & grafik** — tren skala gejala, berat badan, cairan, tidur, dan volume input harian menurut periode.
 5. **Pemeriksaan & visit** — jadwal, tanda vital, hasil dan tindak lanjut pemeriksaan.
 6. **Kartu komunikasi** — isi kartu pasien dan status apakah sudah dibahas.
 7. **Catatan pendampingan** — catatan dukungan pasien dan keluarga.
@@ -210,3 +210,31 @@ Jalankan ulang file `patient-profile-save-fix.sql` di Supabase SQL Editor untuk 
 - Pada dialog cetak browser pilih **Save as PDF / Simpan sebagai PDF** untuk menghasilkan file PDF. Pengaturan kop dibagikan pada browser yang sama melalui localStorage; pengisian pada perangkat lain perlu dilakukan kembali.
 - PIN Nakes/Admin diverifikasi satu kali per sesi autentikasi Supabase. Database mengikat grant ke claim `session_id`, grant tetap berlaku setelah refresh selama sesi Supabase masih aktif, dan sesi login baru membutuhkan verifikasi baru. PIN tetap disimpan dalam bentuk hash.
 - **Wajib untuk database yang sudah berjalan:** jalankan `nakes-pin-session-migration.sql` (atau bagian migrasi yang juga disertakan di akhir `patient-profile-save-fix.sql`) satu kali pada Supabase SQL Editor. Migrasi menghapus grant 10 menit lama agar setiap petugas melakukan verifikasi sekali pada sesi login yang sedang aktif.
+
+
+## Revisi lintas kondisi dan asesmen holistik (29 Desember 2026)
+
+Pembaruan ini mempertahankan nama produk SiGinjal dan data historisnya, tetapi memperluas isi aplikasi menjadi sistem pendampingan untuk berbagai kondisi kesehatan, bukan hanya penyakit ginjal.
+
+### Perubahan yang diterapkan
+
+1. **Tanda Bahaya Hari Ini menjadi halaman tersendiri.** Tautan navigasi terpisah dari Catatan Harian. Formulir mempunyai tanggal, daftar tanda bahaya umum, keterangan, dan pesan keselamatan. Data disimpan pada rekam harian dengan tanggal yang sama, tetapi penyimpanan tanda bahaya tidak menghapus skor gejala, checklist, parameter kondisi, atau asesmen holistik yang sudah tersimpan.
+2. **Asesmen Holistik menjadi formulir terstruktur tujuh aspek.** Aspek yang diisi terpisah: fisik, psikologis/emosional, sosial/dukungan, spiritual/nilai/makna, fungsi/kemandirian, lingkungan/kebutuhan praktis, serta informasi/keputusan/tujuan perawatan. Tiap aspek memiliki pertanyaan pilihan dan/atau catatan bebas. Pertanyaan spiritual bersifat inklusif dan tidak mengasumsikan agama atau keyakinan tertentu; pasien boleh melewati pertanyaan yang tidak ingin dijawab.
+3. **Diagnosis utama dan kondisi penyerta bersifat terbuka.** Pendaftaran pasien, undangan admin, edit profil pasien, edit profil admin, dan detail profil memakai kolom teks diagnosis dengan saran umum; diagnosis tidak lagi dibatasi daftar PGK/DM/hipertensi. Kondisi penyerta dapat diisi beberapa item, misalnya DM + PGK, hipertensi + penyakit jantung, atau kondisi lain yang sudah dikonfirmasi tenaga kesehatan.
+4. **Pemantauan mengikuti diagnosis.** Parameter ginjal/dialisis hanya ditampilkan jika profil atau riwayat pasien menunjukkan kondisi ginjal. Parameter diabetes mencakup hasil gula darah, konteks pemeriksaan, dan pemeriksaan kaki bila relevan. Parameter tekanan darah muncul sesuai kondisi hipertensi. Ada isian parameter tambahan bebas untuk kondisi lain berdasarkan rencana tenaga kesehatan.
+5. **Panduan gejala digeneralisasi.** Materi nyeri, gatal, dan sesak telah dibersihkan dari instruksi yang hanya cocok untuk gagal ginjal/dialisis. Tidak ada penentuan terapi/dosis otomatis; pengguna diarahkan mengikuti rencana klinis personal. Tanda gawat umum menekankan pencarian bantuan segera dan bukan alat triase otomatis.
+6. **Dashboard, detail pasien, laporan, dan ekspor** menampilkan diagnosis/kondisi penyerta, parameter kondisi khusus, tanda bahaya dan catatannya, serta data asesmen holistik. Label parameter ginjal ditandai “jika relevan” untuk mencegahnya terbaca sebagai data wajib semua pasien.
+7. **Kompatibilitas data lama.** Kolom lama seperti `dialysis_status`, `swelling_level`, `fluid_ml`, dan data ginjal yang sudah tersimpan tidak dihapus. Catatan lama tetap bisa dibaca; pemantauan baru menggunakan `condition_data`, sedangkan asesmen tujuh aspek disimpan pada `holistic_assessment` dalam `daily_entries`.
+
+### Migrasi database untuk project yang sudah berjalan
+
+1. Cadangkan database terlebih dahulu.
+2. Jalankan `general-health-holistic-migration.sql` di Supabase SQL Editor satu kali. File menambahkan kolom diagnosis/kondisi penyerta dan kolom asesmen holistik/parameter khusus/tanda bahaya jika belum ada, lalu membuat RPC `update_patient_conditions_from_workspace` dengan pemeriksaan role Nakes/Admin dan PIN sesi.
+3. Deploy ulang seluruh file aplikasi dari folder ZIP, bukan hanya `index.html`. Pastikan `admin-dashboard.js` dan `nakes-workspace.js` ikut diperbarui.
+4. Uji di akun staging: pendaftaran baru, undangan, edit diagnosis pasien, kombinasi beberapa komorbid, catatan harian, tanda bahaya, asesmen holistik pada tanggal yang sama, ekspor laporan, dan tampilan dashboard Nakes/Admin.
+
+### Catatan cakupan
+
+Nama produk **SiGinjal** tetap dipertahankan pada versi ini agar identitas dan tautan lama tidak berubah; subjudul dan isi layanan sudah digeneralisasi menjadi sistem pendampingan kesehatan lintas kondisi. Jika pemilik proyek memutuskan nama produk juga harus berubah agar tidak terdengar khusus ginjal, perubahan merek perlu dilakukan terpisah dan serentak pada logo, domain, email, kop laporan, serta konfigurasi. Bila keputusan produk mengharuskan rebranding nama produk juga, itu merupakan pekerjaan identitas terpisah agar nama, logo, domain, email, dan konfigurasi dapat diselaraskan.
+
+Paket sudah diperiksa secara statis untuk sintaks JavaScript dan konsistensi file. Fungsi SQL, RLS, dan alur penyimpanan tetap harus diuji di project Supabase tujuan sebelum digunakan untuk data pasien aktif.

@@ -16,7 +16,7 @@ Object.assign(pageMeta, {
   'admin-dashboard': ['Ringkasan layanan', 'Ikhtisar aktivitas dan data SiGinjal'],
   'admin-patients': ['Data pasien', 'Profil pasien dan undangan pendaftaran'],
   'admin-visits': ['Pemeriksaan & visit', 'Jadwal, hasil pemeriksaan, dan tindak lanjut'],
-  'admin-monitoring': ['Catatan harian', 'Rekam pemantauan dan skor ESAS'],
+  'admin-monitoring': ['Catatan harian', 'Rekam pemantauan gejala, kondisi khusus, dan asesmen holistik'],
   'admin-support': ['Pendampingan', 'Catatan pendampingan dan kartu komunikasi'],
   'admin-access': ['Pengguna & relasi', 'Tenaga kesehatan, keluarga, dan penugasan']
 });
@@ -141,7 +141,7 @@ setupNav = function() {
     ]},
     { title: 'Rekam Perawatan', items: [
       ['admin-visits', 'calendar', 'Pemeriksaan & Visit'],
-      ['admin-monitoring', 'clipboard', 'Input Harian & ESAS'],
+      ['admin-monitoring', 'clipboard', 'Catatan Harian & Pemantauan'],
       ['admin-support', 'message', 'Pendampingan']
     ]},
     { title: nurseMode ? 'Akun & Koordinasi' : 'Pengelolaan Akses', items: [
@@ -156,7 +156,7 @@ go = function(page) {
   currentPage = allowed.includes(page) ? page : 'admin-dashboard';
   renderPage();
   $$('.nav-item').forEach(button => button.classList.toggle('active', button.dataset.page === currentPage));
-  const nursePageTitles = {'admin-dashboard':'Ringkasan perawatan','admin-patients':'Seluruh data pasien','admin-visits':'Pemeriksaan & visit','admin-monitoring':'Input harian & ESAS','admin-support':'Pendampingan pasien','admin-access':'Akun & penugasan'};
+  const nursePageTitles = {'admin-dashboard':'Ringkasan perawatan','admin-patients':'Seluruh data pasien','admin-visits':'Pemeriksaan & visit','admin-monitoring':'Catatan harian & pemantauan','admin-support':'Pendampingan pasien','admin-access':'Akun & penugasan'};
   $('#topTitle').textContent = sgIsNakesUser() ? nursePageTitles[currentPage] : pageMeta[currentPage][0];
   $('#topCaption').textContent = sgIsNakesUser() ? 'Pusat kerja tenaga kesehatan · data langsung dari Supabase' : pageMeta[currentPage][1];
   $('#sidebar').classList.remove('open');
@@ -214,7 +214,7 @@ function renderAdminDashboard() {
 
   return `${sgAdminConnectionNotice()}
     ${sgAdminHead(sgIsNakesUser() ? 'Pusat perawatan' : 'Pusat administrasi', sgIsNakesUser() ? 'Ringkasan perawatan' : 'Ringkasan layanan', 'Pantau seluruh data pasien, input harian, pemeriksaan, dan koordinasi pendampingan dari satu tempat.', adminActions)}
-    <section class="sg-admin-welcome"><div><span class="sg-admin-kicker">SISTEM PENDAMPINGAN GINJAL</span><h2>Seluruh data pasien, dalam satu pusat kerja.</h2><p>Telusuri semua pasien dan seluruh input yang tersimpan di SiGinjal, lalu lanjutkan ke pemeriksaan atau pendampingan tanpa berpindah akun.</p></div><div class="sg-admin-welcome-mark">${ico('activity')}</div><div class="sg-admin-welcome-foot"><span>${sgIsNakesUser() ? 'Tenaga kesehatan' : 'Administrator'}</span><b>${escapeHtml(currentUser.name || 'Pengguna')}</b></div></section>
+    <section class="sg-admin-welcome"><div><span class="sg-admin-kicker">SISTEM PENDAMPINGAN KESEHATAN</span><h2>Seluruh data pasien, dalam satu pusat kerja.</h2><p>Telusuri semua pasien dan seluruh input yang tersimpan di SiGinjal, lalu lanjutkan ke pemeriksaan atau pendampingan tanpa berpindah akun.</p></div><div class="sg-admin-welcome-mark">${ico('activity')}</div><div class="sg-admin-welcome-foot"><span>${sgIsNakesUser() ? 'Tenaga kesehatan' : 'Administrator'}</span><b>${escapeHtml(currentUser.name || 'Pengguna')}</b></div></section>
     <section class="sg-admin-metrics">
       ${sgAdminMetric('users','Pasien aktif',activePatients.length,`${patients.length-activePatients.length} pasien diarsipkan`)}
       ${sgAdminMetric('stethoscope','Tenaga kesehatan',nakes.length,'Akun nakes aktif')}
@@ -271,10 +271,10 @@ function renderAdminMonitoring() {
   const entries = [...sgAdminData.entries].sort((a,b)=>String(b.entry_date).localeCompare(String(a.entry_date)));
   const flagged = entries.filter(e => (e.flags||[]).length).length;
   const action = sgAdminButton('entry-new', 'Tambah catatan', 'plus', 'primary');
-  return `${sgAdminConnectionNotice()}${sgAdminHead('Rekam pemantauan', 'Catatan harian', 'Telusuri catatan ESAS, tanda perhatian, checklist, berat badan, cairan, dan keluhan.', action)}
+  return `${sgAdminConnectionNotice()}${sgAdminHead('Rekam pemantauan', 'Catatan harian', 'Telusuri skala gejala, tanda bahaya, checklist, parameter khusus kondisi, asesmen holistik, dan keluhan.', action)}
     <div class="sg-admin-list-summary"><div><b>${entries.length}</b><span>Total catatan</span></div><div><b>${entries.filter(e=>e.entry_date===today()).length}</b><span>Masuk hari ini</span></div><div><b>${flagged}</b><span>Memiliki tanda perhatian</span></div></div>
-    <section class="sg-admin-panel"><div class="sg-admin-panel-head"><div><span class="eyebrow">Pemantauan pasien</span><h3>Riwayat catatan harian</h3><p>Nilai ESAS menampilkan skor yang dimasukkan pasien, bukan interpretasi klinis otomatis.</p></div><div class="sg-admin-search">${ico('info')}<input type="search" placeholder="Cari nama, tanggal, atau keluhan" data-sg-search="entries"></div></div>
-      <div class="sg-admin-table-wrap"><table class="sg-admin-table"><thead><tr><th>Tanggal</th><th>Pasien</th><th>Skor ESAS rata-rata*</th><th>Berat / cairan</th><th>Tanda perhatian</th><th></th></tr></thead><tbody>${entries.length ? entries.map(e=>{const scores=Object.values(e.scores||{}).map(Number);const avg=scores.length?(scores.reduce((a,b)=>a+b,0)/scores.length).toFixed(1):'—';return `<tr data-sg-row="entries" data-search="${escapeHtml([sgAdminPatientName(e.patient_id),e.entry_date,e.complaint,(e.flags||[]).join(' ')].join(' ').toLowerCase())}"><td><b>${sgAdminDate(e.entry_date)}</b></td><td>${escapeHtml(sgAdminPatientName(e.patient_id))}</td><td><span class="sg-admin-score">${avg}<small>/10</small></span></td><td>${e.weight_kg??'—'} kg<small>${e.fluid_ml??'—'} ml</small></td><td>${(e.flags||[]).length?`<span class="badge red">${e.flags.length} tanda</span>`:'<span class="muted">Tidak ada</span>'}</td><td><div class="sg-admin-row-actions">${sgAdminButton('entry-edit','Lihat / edit','info','quiet',`data-id="${e.id}"`)}${sgAdminButton('entry-delete','Hapus','trash','quiet',`data-id="${e.id}"`)}</div></td></tr>`}).join('') : sgAdminTableEmpty(6,'Belum ada catatan harian.')}</tbody></table></div><div class="sg-admin-table-foot">*Rata-rata aritmetika dari skor gejala yang tersimpan. Tidak digunakan sebagai diagnosis maupun keputusan perawatan.</div>
+    <section class="sg-admin-panel"><div class="sg-admin-panel-head"><div><span class="eyebrow">Pemantauan pasien</span><h3>Riwayat catatan harian</h3><p>Skor gejala menampilkan nilai yang dimasukkan pasien, bukan interpretasi klinis otomatis.</p></div><div class="sg-admin-search">${ico('info')}<input type="search" placeholder="Cari nama, tanggal, atau keluhan" data-sg-search="entries"></div></div>
+      <div class="sg-admin-table-wrap"><table class="sg-admin-table"><thead><tr><th>Tanggal</th><th>Pasien</th><th>Skor gejala rata-rata*</th><th>Berat / cairan</th><th>Tanda perhatian</th><th></th></tr></thead><tbody>${entries.length ? entries.map(e=>{const scores=Object.values(e.scores||{}).map(Number);const avg=scores.length?(scores.reduce((a,b)=>a+b,0)/scores.length).toFixed(1):'—';return `<tr data-sg-row="entries" data-search="${escapeHtml([sgAdminPatientName(e.patient_id),e.entry_date,e.complaint,(e.flags||[]).join(' ')].join(' ').toLowerCase())}"><td><b>${sgAdminDate(e.entry_date)}</b></td><td>${escapeHtml(sgAdminPatientName(e.patient_id))}</td><td><span class="sg-admin-score">${avg}<small>/10</small></span></td><td>${e.weight_kg??'—'} kg<small>${e.fluid_ml??'—'} ml</small></td><td>${(e.flags||[]).length?`<span class="badge red">${e.flags.length} tanda</span>`:'<span class="muted">Tidak ada</span>'}</td><td><div class="sg-admin-row-actions">${sgAdminButton('entry-edit','Lihat / edit','info','quiet',`data-id="${e.id}"`)}${sgAdminButton('entry-delete','Hapus','trash','quiet',`data-id="${e.id}"`)}</div></td></tr>`}).join('') : sgAdminTableEmpty(6,'Belum ada catatan harian.')}</tbody></table></div><div class="sg-admin-table-foot">*Rata-rata aritmetika dari skor gejala yang tersimpan. Tidak digunakan sebagai diagnosis maupun keputusan perawatan.</div>
     </section>`;
 }
 
@@ -320,6 +320,28 @@ function sgAdminJson(value) {
   if (typeof value === 'object') return Object.entries(value).map(([k,v])=>`${k}: ${v}`).join(' · ') || '—';
   return String(value);
 }
+function sgAdminHolisticSummary(value={}) {
+  const groups=[
+    ['Fisik',['physical_general','physical_energy','physical_pain','physical_sleep','physical_nutrition','physical_note']],
+    ['Psikologis / emosional',['emotional_mood','emotional_stress','emotional_coping','emotional_note']],
+    ['Sosial / dukungan',['social_support','social_caregiver','social_connection','social_note']],
+    ['Spiritual / nilai / makna',['spiritual_wellbeing','spiritual_practice','spiritual_support','spiritual_note']],
+    ['Fungsi / kemandirian',['functional_mobility','functional_selfcare','functional_activity','functional_note']],
+    ['Lingkungan / kebutuhan praktis',['environment_safety','environment_access','environment_transport','environment_note']],
+    ['Informasi / keputusan / tujuan',['care_understanding','care_involvement','care_goals','care_questions']]
+  ];
+  const rows=groups.map(([label,keys])=>{const values=keys.filter(k=>String(value?.[k]??'').trim()!=='').map(k=>`${k.replace(/_/g,' ')}: ${value[k]}`);return values.length?`${label} — ${values.join('; ')}`:''}).filter(Boolean);
+  return rows.join(' | ')||'Belum ada aspek yang diisi';
+}
+function sgAdminConditionSummary(value={}) {
+  const d=value||{}; const rows=[];
+  if(d.glucose_mg_dl!==null&&d.glucose_mg_dl!==undefined&&d.glucose_mg_dl!=='') rows.push(`Gula darah: ${d.glucose_mg_dl} mg/dL${d.glucose_context?` (${d.glucose_context})`:''}`);
+  if((d.bp_systolic!==null&&d.bp_systolic!==undefined&&d.bp_systolic!=='')||(d.bp_diastolic!==null&&d.bp_diastolic!==undefined&&d.bp_diastolic!=='')) rows.push(`Tekanan darah: ${d.bp_systolic??'—'}/${d.bp_diastolic??'—'} mmHg`);
+  if(d.foot_check) rows.push(`Pemeriksaan kaki: ${d.foot_check}`);
+  if(d.other_parameter_label||d.other_parameter_value) rows.push(`${d.other_parameter_label||'Parameter lain'}: ${d.other_parameter_value||'—'}`);
+  if(d.other_parameter_note) rows.push(`Keterangan: ${d.other_parameter_note}`);
+  return rows.join(' · ')||'Tidak ada parameter khusus yang diisi';
+}
 function sgAdminRecordDetails(title, date, body) {
   return `<details class="sg-admin-record"><summary><b>${escapeHtml(title)}</b><span>${escapeHtml(date||'')}</span></summary><div class="sg-admin-record-body">${body}</div></details>`;
 }
@@ -333,10 +355,10 @@ function openAdminPatientDetails(id) {
   const teams=sgAdminData.careTeam.filter(x=>x.patient_id===id);
   const family=sgAdminData.links.filter(x=>x.patient_id===id);
   const initials=(p.full_name||'P').split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase();
-  const profileBlock=`<section class="sg-admin-detail-section"><div class="sg-admin-detail-person"><span class="sg-admin-avatar">${escapeHtml(initials)}</span><div><h3>${escapeHtml(p.full_name||'Tanpa nama')}</h3><p>${escapeHtml(p.medical_record_number||'No. rekam medis belum diisi')} · ${p.is_active===false?'Akun diarsipkan':'Akun aktif'}</p></div></div><div class="sg-admin-detail-grid">${sgAdminValue('Email / username login',sgAdminLoginName(p))}${sgAdminValue('ID akun Supabase',p.id)}${sgAdminValue('Usia',p.age===null||p.age===undefined?'—':`${p.age} tahun`)}${sgAdminValue('Jenis kelamin',p.gender)}${sgAdminValue('Status perawatan',p.care_status)}${sgAdminValue('Berat kering',p.dry_weight_kg===null||p.dry_weight_kg===undefined?'—':`${p.dry_weight_kg} kg`)}${sgAdminValue('Batas cairan',p.fluid_limit_ml===null||p.fluid_limit_ml===undefined?'—':`${p.fluid_limit_ml} ml`)}${sgAdminValue('Alamat',p.address)}${sgAdminValue('Dibuat',sgAdminDate(p.created_at))}${sgAdminValue('Terakhir diperbarui',sgAdminDate(p.updated_at))}</div><div class="sg-admin-account-security"><div><b>Kata sandi akun</b><span>Tidak dapat dilihat atau diambil dari Supabase. Kirim tautan reset ke email pasien untuk membuat kata sandi baru.</span></div>${sgAdminButton('password-reset','Kirim tautan reset','mail','primary',`data-id="${p.id}"`)}</div></section>`;
+  const profileBlock=`<section class="sg-admin-detail-section"><div class="sg-admin-detail-person"><span class="sg-admin-avatar">${escapeHtml(initials)}</span><div><h3>${escapeHtml(p.full_name||'Tanpa nama')}</h3><p>${escapeHtml(p.medical_record_number||'No. rekam medis belum diisi')} · ${p.is_active===false?'Akun diarsipkan':'Akun aktif'}</p></div></div><div class="sg-admin-detail-grid">${sgAdminValue('Email / username login',sgAdminLoginName(p))}${sgAdminValue('ID akun Supabase',p.id)}${sgAdminValue('Usia',p.age===null||p.age===undefined?'—':`${p.age} tahun`)}${sgAdminValue('Jenis kelamin',p.gender)}${sgAdminValue('Diagnosis / kondisi utama',p.primary_condition||'Belum ditentukan')}${sgAdminValue('Kondisi penyerta',(p.comorbid_conditions||[]).join(', ')||'—')}${sgAdminValue('Jenis / status perawatan',p.care_status)}${sgAdminValue('Berat kering (jika relevan)',p.dry_weight_kg===null||p.dry_weight_kg===undefined?'—':`${p.dry_weight_kg} kg`)}${sgAdminValue('Batas cairan (jika relevan)',p.fluid_limit_ml===null||p.fluid_limit_ml===undefined?'—':`${p.fluid_limit_ml} ml`)}${sgAdminValue('Alamat',p.address)}${sgAdminValue('Dibuat',sgAdminDate(p.created_at))}${sgAdminValue('Terakhir diperbarui',sgAdminDate(p.updated_at))}</div><div class="sg-admin-account-security"><div><b>Kata sandi akun</b><span>Tidak dapat dilihat atau diambil dari Supabase. Kirim tautan reset ke email pasien untuk membuat kata sandi baru.</span></div>${sgAdminButton('password-reset','Kirim tautan reset','mail','primary',`data-id="${p.id}"`)}</div></section>`;
   const entriesBlock=entries.length?entries.map(e=>{
     const scores=Object.entries(e.scores||{}).map(([k,v])=>`${typeof sxSymptomLabel==='function'?sxSymptomLabel(k):k}: ${v}/10`).join(' · ')||'Belum ada skor';
-    const body=`<div class="sg-admin-detail-grid">${sgAdminValue('Skor ESAS',scores)}${sgAdminValue('Tanda perhatian',(e.flags||[]).join(', ')||'Tidak ada')}${sgAdminValue('Checklist',(e.checks||[]).join(', ')||'Tidak ada')}${sgAdminValue('Status dialisis',e.dialysis_status)}${sgAdminValue('Tingkat bengkak',e.swelling_level)}${sgAdminValue('Berat badan',e.weight_kg===null||e.weight_kg===undefined?'—':`${e.weight_kg} kg`)}${sgAdminValue('Asupan cairan',e.fluid_ml===null||e.fluid_ml===undefined?'—':`${e.fluid_ml} ml`)}${sgAdminValue('Durasi tidur',e.sleep_hours===null||e.sleep_hours===undefined?'—':`${e.sleep_hours} jam`)}${sgAdminValue('Diinput',sgAdminDate(e.created_at))}${sgAdminValue('Diperbarui',sgAdminDate(e.updated_at))}</div><div class="sg-admin-detail-text"><span>Keluhan tambahan</span><p>${escapeHtml(e.complaint||'Tidak ada keluhan tambahan yang ditulis.')}</p></div>`;
+    const body=`<div class="sg-admin-detail-grid">${sgAdminValue('Skor gejala',scores)}${sgAdminValue('Tanda bahaya',(e.flags||[]).join(', ')||'Tidak ada')}${sgAdminValue('Keterangan tanda bahaya',e.red_flag_note||'—')}${sgAdminValue('Parameter sesuai kondisi',sgAdminConditionSummary(e.condition_data))}${sgAdminValue('Asesmen holistik per aspek',sgAdminHolisticSummary(e.holistic_assessment))}${sgAdminValue('Checklist',(e.checks||[]).join(', ')||'Tidak ada')}${sgAdminValue('Dialisis (jika relevan)',e.dialysis_status)}${sgAdminValue('Pembengkakan (jika relevan)',e.swelling_level)}${sgAdminValue('Berat badan',e.weight_kg===null||e.weight_kg===undefined?'—':`${e.weight_kg} kg`)}${sgAdminValue('Asupan cairan (jika dipantau)',e.fluid_ml===null||e.fluid_ml===undefined?'—':`${e.fluid_ml} ml`)}${sgAdminValue('Durasi tidur',e.sleep_hours===null||e.sleep_hours===undefined?'—':`${e.sleep_hours} jam`)}${sgAdminValue('Diinput',sgAdminDate(e.created_at))}${sgAdminValue('Diperbarui',sgAdminDate(e.updated_at))}</div><div class="sg-admin-detail-text"><span>Keluhan tambahan</span><p>${escapeHtml(e.complaint||'Tidak ada keluhan tambahan yang ditulis.')}</p></div>`;
     return sgAdminRecordDetails(`Catatan harian · ${scores}`,sgAdminDate(e.entry_date),body);
   }).join(''):sgAdminEmpty('Belum ada catatan harian','Belum ada input harian yang tersimpan untuk pasien ini.');
   const visitsBlock=visits.length?visits.map(v=>{const body=`<div class="sg-admin-detail-grid">${sgAdminValue('Jenis pemeriksaan',v.visit_type)}${sgAdminValue('Status',v.status)}${sgAdminValue('Waktu',sgAdminTime(v.visit_time))}${sgAdminValue('Lokasi',v.location)}${sgAdminValue('Tenaga kesehatan',v.nakes_name)}${sgAdminValue('Persiapan',`${v.preparation?.done??0} dari ${v.preparation?.total??0}`)}${sgAdminValue('Tanda vital',sgAdminJson(v.vitals))}${sgAdminValue('Dibuat',sgAdminDate(v.created_at))}</div><div class="sg-admin-detail-text"><span>Catatan pemeriksaan</span><p>${escapeHtml(v.note||'—')}</p><span>Hasil pemeriksaan</span><p>${escapeHtml(v.result||'—')}</p><span>Tindak lanjut</span><p>${escapeHtml(v.followup||'—')}</p></div>`;return sgAdminRecordDetails(v.visit_type,`${sgAdminDate(v.visit_date)} · ${v.status}`,body);}).join(''):sgAdminEmpty('Belum ada pemeriksaan','Belum ada jadwal atau hasil visit untuk pasien ini.');
@@ -344,7 +366,7 @@ function openAdminPatientDetails(id) {
   const cardsBlock=cards.length?cards.map(c=>{const body=`<div class="sg-admin-detail-text"><span>Hal yang paling mengganggu</span><p>${escapeHtml(c.main_concern||'—')}</p><span>Pertanyaan untuk tenaga kesehatan</span><p>${escapeHtml(c.questions||'—')}</p><span>Dukungan yang dibutuhkan</span><p>${escapeHtml(c.support_needed||'—')}</p><span>Dibuat oleh</span><p>${escapeHtml(sgAdminUserName(c.created_by))}</p></div>`;return sgAdminRecordDetails(c.patient_name||'Kartu komunikasi',sgAdminDate(c.card_date),body);}).join(''):sgAdminEmpty('Belum ada kartu komunikasi','Belum ada pertanyaan atau kebutuhan dukungan yang disimpan.');
   const teamBlock=teams.length?teams.map(t=>{const n=sgAdminData.profiles.find(x=>x.id===t.professional_id);return `<div class="sg-admin-relation-row"><b>${escapeHtml(n?.full_name||'Nakes tidak ditemukan')}</b><span>${escapeHtml(n?.email||'Email tidak tersedia')}</span>${t.active?sgAdminStatus('Aktif'):sgAdminStatus('Nonaktif')}</div>`;}).join(''):sgAdminEmpty('Belum ada penugasan','Belum ada nakes penanggung jawab utama yang ditetapkan.');
   const familyBlock=family.length?family.map(l=>{const f=sgAdminData.profiles.find(x=>x.id===l.viewer_id);return `<div class="sg-admin-relation-row"><b>${escapeHtml(f?.full_name||'Akun keluarga')}</b><span>${escapeHtml(f?.email||'Email tidak tersedia')} · ${escapeHtml(l.relationship)}</span>${sgAdminStatus(l.status)}</div>`;}).join(''):sgAdminEmpty('Belum ada relasi keluarga','Tidak ada akun keluarga yang ditautkan.');
-  const content=`${sgAdminModalHead('Rekam pasien lengkap','Seluruh data pasien',`Satu tampilan untuk profil, akun, seluruh input pasien, rekam pemeriksaan, dan koordinasi perawatan.`)}<div class="sg-admin-patient-detail">${profileBlock}<section class="sg-admin-detail-section"><div class="sg-admin-detail-section-head"><div><h3>Input harian & ESAS</h3><p>${entries.length} catatan tersimpan · nilai yang dilaporkan pasien</p></div><span class="sg-admin-count">${entries.length}</span></div>${entriesBlock}</section><section class="sg-admin-detail-section"><div class="sg-admin-detail-section-head"><div><h3>Pemeriksaan & visit</h3><p>${visits.length} rekam pemeriksaan, tanda vital, hasil, dan tindak lanjut</p></div><span class="sg-admin-count">${visits.length}</span></div>${visitsBlock}</section><section class="sg-admin-detail-section"><div class="sg-admin-detail-section-head"><div><h3>Catatan pendampingan</h3><p>${notes.length} catatan dari pasien dan tim pendamping</p></div><span class="sg-admin-count">${notes.length}</span></div>${notesBlock}</section><section class="sg-admin-detail-section"><div class="sg-admin-detail-section-head"><div><h3>Kartu komunikasi</h3><p>${cards.length} kartu konsultasi dan kebutuhan dukungan</p></div><span class="sg-admin-count">${cards.length}</span></div>${cardsBlock}</section><section class="sg-admin-detail-section"><div class="sg-admin-detail-section-head"><div><h3>Koordinasi perawatan</h3><p>Penanggung jawab utama dan relasi keluarga</p></div></div><h4>Nakes penanggung jawab</h4>${teamBlock}<h4>Akses keluarga</h4>${familyBlock}</section></div><div class="form-footer"><button type="button" class="btn secondary" data-sga-close>Tutup</button>${sgAdminButton('patient-edit','Edit profil','edit','quiet',`data-id="${p.id}"`)}</div>`;
+  const content=`${sgAdminModalHead('Rekam pasien lengkap','Seluruh data pasien',`Satu tampilan untuk profil, akun, seluruh input pasien, rekam pemeriksaan, dan koordinasi perawatan.`)}<div class="sg-admin-patient-detail">${profileBlock}<section class="sg-admin-detail-section"><div class="sg-admin-detail-section-head"><div><h3>Input harian & asesmen</h3><p>${entries.length} catatan tersimpan · nilai yang dilaporkan pasien</p></div><span class="sg-admin-count">${entries.length}</span></div>${entriesBlock}</section><section class="sg-admin-detail-section"><div class="sg-admin-detail-section-head"><div><h3>Pemeriksaan & visit</h3><p>${visits.length} rekam pemeriksaan, tanda vital, hasil, dan tindak lanjut</p></div><span class="sg-admin-count">${visits.length}</span></div>${visitsBlock}</section><section class="sg-admin-detail-section"><div class="sg-admin-detail-section-head"><div><h3>Catatan pendampingan</h3><p>${notes.length} catatan dari pasien dan tim pendamping</p></div><span class="sg-admin-count">${notes.length}</span></div>${notesBlock}</section><section class="sg-admin-detail-section"><div class="sg-admin-detail-section-head"><div><h3>Kartu komunikasi</h3><p>${cards.length} kartu konsultasi dan kebutuhan dukungan</p></div><span class="sg-admin-count">${cards.length}</span></div>${cardsBlock}</section><section class="sg-admin-detail-section"><div class="sg-admin-detail-section-head"><div><h3>Koordinasi perawatan</h3><p>Penanggung jawab utama dan relasi keluarga</p></div></div><h4>Nakes penanggung jawab</h4>${teamBlock}<h4>Akses keluarga</h4>${familyBlock}</section></div><div class="form-footer"><button type="button" class="btn secondary" data-sga-close>Tutup</button>${sgAdminButton('patient-edit','Edit profil','edit','quiet',`data-id="${p.id}"`)}</div>`;
   sgAdminModal(content,true);
 }
 function openAdminAccountDetails(id) {
@@ -396,7 +418,9 @@ function openAdminInviteModal() {
       <div class="field"><label>Usia</label><input name="age" type="number" min="0" max="120" placeholder="Tahun"></div>
       <div class="field"><label>Jenis kelamin</label><select name="gender"><option value="">Belum diisi</option><option>Perempuan</option><option>Laki-laki</option></select></div>
       <div class="field"><label>No. rekam medis</label><input name="medical_record_number" placeholder="Opsional"></div>
-      <div class="field"><label>Status perawatan</label><select name="care_status"><option>Belum ditentukan</option><option>Hemodialisa</option><option>CAPD</option><option>Tanpa cuci darah</option></select></div>
+      <div class="field full"><label>Diagnosis / kondisi utama</label><input name="primary_condition" list="sgConditionSuggestions" maxlength="180" value="Belum ditentukan" placeholder="Tulis diagnosis yang telah dikonfirmasi"><datalist id="sgConditionSuggestions"><option value="Belum ditentukan"><option value="Penyakit ginjal kronis (PGK/CKD)"><option value="Diabetes melitus (DM)"><option value="Hipertensi"><option value="Penyakit jantung"><option value="Stroke"><option value="Kanker"><option value="Penyakit paru kronis"><option value="Penyakit autoimun"><option value="Gangguan neurologis"></datalist><small class="muted">Bisa memilih contoh atau menulis diagnosis lain. Gunakan informasi yang telah dikonfirmasi tenaga kesehatan.</small></div>
+      <div class="field full"><label>Kondisi penyerta / komorbid (opsional)</label><input name="comorbid_conditions" placeholder="Contoh: diabetes melitus, hipertensi"><small class="muted">Pisahkan dengan koma jika lebih dari satu.</small></div>
+      <div class="field"><label>Rencana / jenis perawatan</label><input name="care_status" list="sgCareSuggestions" maxlength="180" value="Belum ditentukan" placeholder="Tulis rencana perawatan"><datalist id="sgCareSuggestions"><option value="Belum ditentukan"><option value="Terapi obat"><option value="Pemantauan rutin"><option value="Perawatan kombinasi"><option value="Rehabilitasi"><option value="Perawatan luka"><option value="Terapi insulin (sesuai resep)"><option value="Hemodialisa (jika relevan)"><option value="CAPD (jika relevan)"></datalist></div>
     </div><div class="sg-admin-modal-note">Tautan undangan berlaku sampai pasien menyelesaikan pendaftaran atau pengelola layanan membatalkannya. Jangan bagikan tautan kepada orang yang tidak berwenang.</div><div class="form-footer"><button type="button" class="btn secondary" data-sga-close>Batal</button><button type="submit" class="btn">Buat undangan →</button></div></form>`);
 }
 function openAdminPatientEdit(id) {
@@ -409,9 +433,10 @@ function openAdminPatientEdit(id) {
       <div class="field"><label>Usia</label><input name="age" type="number" min="0" max="120" value="${p.age??''}"></div>
       <div class="field"><label>Jenis kelamin</label><select name="gender"><option value="">Belum diisi</option><option ${p.gender==='Perempuan'?'selected':''}>Perempuan</option><option ${p.gender==='Laki-laki'?'selected':''}>Laki-laki</option></select></div>
       <div class="field"><label>No. rekam medis</label><input name="medical_record_number" value="${escapeHtml(p.medical_record_number||'')}"></div>
-      <div class="field"><label>Status perawatan</label><select name="care_status">${['Belum ditentukan','Hemodialisa','CAPD','Tanpa cuci darah'].map(s=>`<option ${p.care_status===s?'selected':''}>${s}</option>`).join('')}</select></div>
-      <div class="field"><label>Berat kering (kg)</label><input name="dry_weight_kg" type="number" min="0" step="0.1" value="${p.dry_weight_kg??''}"></div>
-      <div class="field"><label>Batas cairan (ml)</label><input name="fluid_limit_ml" type="number" min="0" step="1" value="${p.fluid_limit_ml??''}"></div>
+      <div class="field full"><label>Diagnosis / kondisi utama</label><input name="primary_condition" list="sgConditionSuggestionsEdit" maxlength="180" value="${escapeHtml(p.primary_condition||'Belum ditentukan')}" placeholder="Tulis diagnosis utama"><datalist id="sgConditionSuggestionsEdit"><option value="Belum ditentukan"><option value="Penyakit ginjal kronis (PGK/CKD)"><option value="Diabetes melitus (DM)"><option value="Hipertensi"><option value="Penyakit jantung"><option value="Stroke"><option value="Kanker"><option value="Penyakit paru kronis"><option value="Penyakit autoimun"><option value="Gangguan neurologis"></datalist><small class="muted">Bisa memilih contoh atau menulis diagnosis lain yang telah dikonfirmasi tenaga kesehatan.</small></div>
+      <div class="field full"><label>Kondisi penyerta / komorbid</label><input name="comorbid_conditions" value="${escapeHtml((p.comorbid_conditions||[]).join(', '))}" placeholder="Contoh: diabetes melitus, hipertensi"><small class="muted">Pisahkan dengan koma jika lebih dari satu.</small></div>
+      <div class="field"><label>Rencana / jenis perawatan</label><input name="care_status" list="sgCareSuggestionsEdit" maxlength="180" value="${escapeHtml(p.care_status||'Belum ditentukan')}" placeholder="Tulis rencana perawatan"><datalist id="sgCareSuggestionsEdit"><option value="Belum ditentukan"><option value="Terapi obat"><option value="Pemantauan rutin"><option value="Perawatan kombinasi"><option value="Rehabilitasi"><option value="Perawatan luka"><option value="Terapi insulin (sesuai resep)"><option value="Hemodialisa (jika relevan)"><option value="CAPD (jika relevan)"></datalist></div>
+      <div class="field full"><details><summary>Parameter khusus ginjal (isi bila relevan dengan diagnosis)</summary><div class="form-grid" style="margin-top:12px"><div class="field"><label>Berat kering (kg)</label><input name="dry_weight_kg" type="number" min="0" step="0.1" value="${p.dry_weight_kg??''}"></div><div class="field"><label>Batas cairan (ml) · sesuai instruksi klinis</label><input name="fluid_limit_ml" type="number" min="0" step="1" value="${p.fluid_limit_ml??''}"></div></div></details></div>
       <div class="field full"><label>Alamat</label><textarea name="address">${escapeHtml(p.address||'')}</textarea></div>
     </div><div class="form-footer"><button type="button" class="btn secondary" data-sga-close>Batal</button><button id="sgPatientSaveButton" type="button" class="btn">Simpan perubahan</button></div></form>`);
 
@@ -461,6 +486,11 @@ async function sgAdminSavePatientProfile(form, button) {
       p_fluid_limit_ml: rawFluidLimit === '' ? null : Number(rawFluidLimit),
       p_address: String(submitted.get('address') || '').trim() || null
     };
+    const conditionParams = {
+      p_patient_id: params.p_patient_id,
+      p_primary_condition: String(submitted.get('primary_condition') || 'Belum ditentukan').trim(),
+      p_comorbid_conditions: String(submitted.get('comorbid_conditions') || '').split(',').map(x=>x.trim()).filter(Boolean)
+    };
     if (!params.p_patient_id) throw new Error('ID pasien tidak ditemukan. Tutup lalu buka kembali detail pasien.');
 
     // A restricted SECURITY DEFINER RPC performs the write after checking role + PIN.
@@ -473,9 +503,11 @@ async function sgAdminSavePatientProfile(form, button) {
       throw error;
     }
     if (!updatedProfile || !updatedProfile.id) throw new Error('Supabase tidak mengembalikan profil yang diperbarui. Data belum dikonfirmasi tersimpan.');
+    const {data:conditionProfile,error:conditionError}=await supabaseClient.rpc('update_patient_conditions_from_workspace',conditionParams);
+    if(conditionError)throw new Error(`Data dasar tersimpan, tetapi diagnosis/kondisi penyerta gagal diperbarui: ${conditionError.message}`);
 
     const previous = sgAdminData.profiles.find(profile => profile.id === params.p_patient_id) || {};
-    const merged = { ...previous, ...updatedProfile };
+    const merged = { ...previous, ...updatedProfile, ...(conditionProfile||{}) };
     sgAdminData.profiles = sgAdminData.profiles.map(profile => profile.id === merged.id ? merged : profile);
     cloudPatientList = (cloudPatientList || []).map(profile => profile.id === merged.id ? normalizeProfile({ ...profile, ...merged }, profile.email || '') : profile);
     if (cloudActivePatientId === merged.id) {
@@ -566,15 +598,17 @@ function openAdminEntryEditor(id) {
     <form id="sgEntryForm"><input type="hidden" name="id" value="${escapeHtml(e.id||'')}"><div class="form-grid">
       <div class="field full"><label>Pasien</label><select name="patient_id" required>${sgAdminPatientOptions(e.patient_id)}</select></div>
       <div class="field full"><label>Tanggal catatan</label><input type="date" name="entry_date" required max="${today()}" value="${escapeHtml(e.entry_date||today())}"></div>
-      <div class="field full"><label>Skor gejala ESAS</label><div class="sg-admin-score-grid">${scoreFields}</div></div>
+      <div class="field full"><label>Skala gejala (0–10)</label><div class="sg-admin-score-grid">${scoreFields}</div></div>
       <div class="field full"><label>Tanda bahaya yang dilaporkan</label><div class="sg-admin-check-grid">${flagFields}</div></div>
+      <div class="field full"><label>Keterangan tambahan tanda bahaya</label><textarea name="red_flag_note" maxlength=2000>${escapeHtml(e.red_flag_note||'')}</textarea></div>
       <div class="field full"><label>Checklist harian</label><div class="sg-admin-check-grid">${checkFields}</div></div>
-      <div class="field"><label>Status cuci darah</label><input name="dialysis_status" value="${escapeHtml(e.dialysis_status||'')}"></div>
-      <div class="field"><label>Tingkat bengkak</label><input name="swelling_level" value="${escapeHtml(e.swelling_level||'')}"></div>
+      <div class="field full"><details><summary>Parameter khusus ginjal (opsional, bila relevan)</summary><div class="form-grid" style="margin-top:12px"><div class="field"><label>Status dialisis</label><input name="dialysis_status" value="${escapeHtml(e.dialysis_status||'')}"></div><div class="field"><label>Pembengkakan</label><input name="swelling_level" value="${escapeHtml(e.swelling_level||'')}"></div></div></details></div>
       <div class="field"><label>Berat badan (kg)</label><input type="number" step="0.1" name="weight_kg" value="${e.weight_kg??''}"></div>
       <div class="field"><label>Total cairan (ml)</label><input type="number" name="fluid_ml" value="${e.fluid_ml??''}"></div>
       <div class="field"><label>Durasi tidur (jam)</label><input type="number" step="0.1" name="sleep_hours" value="${e.sleep_hours??''}"></div>
       <div class="field full"><label>Keluhan tambahan</label><textarea name="complaint">${escapeHtml(e.complaint||'')}</textarea></div>
+      <div class="field full"><label>Parameter khusus kondisi (JSON)</label><textarea name="condition_data" rows="3" placeholder='{"glucose_mg_dl": 120}'>${escapeHtml(JSON.stringify(e.condition_data||{}))}</textarea><small class="muted">Opsional. Gunakan format JSON valid; biarkan {} bila tidak diisi.</small></div>
+      <div class="field full"><label>Asesmen holistik (JSON)</label><textarea name="holistic_assessment" rows="3" placeholder="{}">${escapeHtml(JSON.stringify(e.holistic_assessment||{}))}</textarea><small class="muted">Data aspek fisik, psikologis, sosial, spiritual, fungsi, lingkungan, dan preferensi.</small></div>
     </div><div class="sg-admin-modal-note">Catatan yang dibuat tenaga kesehatan harus mencerminkan informasi yang benar-benar disampaikan atau didokumentasikan. Jangan mengisi nilai klinis berdasarkan perkiraan.</div><div class="form-footer"><button type="button" class="btn secondary" data-sga-close>Batal</button><button type="submit" class="btn">Simpan catatan</button></div></form>`, true);
 }
 function openAdminSupportEditor(id) {
@@ -582,7 +616,7 @@ function openAdminSupportEditor(id) {
   if(id&&!n)return;
   const patients=sgAdminPatientOptions(n?.patient_id||'');
   sgAdminModal(`${sgAdminModalHead('Pendampingan','Catatan pendampingan',n?'Perbarui isi catatan pendampingan.':'Tambahkan catatan untuk pasien yang dipilih.')}
-    <form id="sgSupportForm"><input type="hidden" name="id" value="${escapeHtml(n?.id||'')}"><div class="field"><label>Pasien</label><select name="patient_id" required>${patients}</select></div><div class="field"><label>Bagian</label><select name="section_key">${[['pendampingan','Pendampingan'],['spiritual','Spiritual dan emosional'],['dialisis','Keputusan dialisis'],['akhir','Akhir hidup']].map(([k,l])=>`<option value="${k}" ${n?.section_key===k?'selected':''}>${l}</option>`).join('')}</select></div><div class="field"><label>Isi catatan</label><textarea name="body" required maxlength="5000" rows="6">${escapeHtml(n?.body||'')}</textarea></div><div class="form-footer"><button type="button" class="btn secondary" data-sga-close>Batal</button><button class="btn" type="submit">Simpan catatan</button></div></form>`);
+    <form id="sgSupportForm"><input type="hidden" name="id" value="${escapeHtml(n?.id||'')}"><div class="field"><label>Pasien</label><select name="patient_id" required>${patients}</select></div><div class="field"><label>Bagian</label><select name="section_key">${[['pendampingan','Pendampingan'],['spiritual','Spiritual dan emosional'],['dialisis','Pilihan perawatan'],['akhir','Perawatan berfokus kenyamanan']].map(([k,l])=>`<option value="${k}" ${n?.section_key===k?'selected':''}>${l}</option>`).join('')}</select></div><div class="field"><label>Isi catatan</label><textarea name="body" required maxlength="5000" rows="6">${escapeHtml(n?.body||'')}</textarea></div><div class="form-footer"><button type="button" class="btn secondary" data-sga-close>Batal</button><button class="btn" type="submit">Simpan catatan</button></div></form>`);
 }
 function openAdminCardEditor(id) {
   const c=id?sgAdminData.communicationCards.find(x=>x.id===id):null;
@@ -720,7 +754,7 @@ document.addEventListener('submit', async event => {
   if(!(await sgAdminEnsureStaffSession()))return;
   if(form.id==='sgInviteForm') {
     event.preventDefault(); await sgAdminSave(form,async data=>{
-      const payload={email:String(data.get('email')).trim().toLowerCase(),full_name:String(data.get('full_name')).trim(),age:data.get('age')?Number(data.get('age')):null,gender:data.get('gender')||null,medical_record_number:String(data.get('medical_record_number')||'').trim()||null,care_status:data.get('care_status')||'Belum ditentukan',created_by:cloudSessionUser.id};
+      const payload={email:String(data.get('email')).trim().toLowerCase(),full_name:String(data.get('full_name')).trim(),age:data.get('age')?Number(data.get('age')):null,gender:data.get('gender')||null,medical_record_number:String(data.get('medical_record_number')||'').trim()||null,care_status:data.get('care_status')||'Belum ditentukan',primary_condition:data.get('primary_condition')||'Belum ditentukan',comorbid_conditions:String(data.get('comorbid_conditions')||'').split(',').map(x=>x.trim()).filter(Boolean),created_by:cloudSessionUser.id};
       const {error}=await supabaseClient.from('patient_invitations').insert(payload);if(error)throw error;
     }); return;
   }
@@ -736,7 +770,7 @@ document.addEventListener('submit', async event => {
   if(form.id==='sgEntryForm') {
     event.preventDefault(); if(!(await ensureAdminPin()))return; await sgAdminSave(form,async data=>{
       const id=data.get('id');const scores={};symptomDefs.forEach(([key])=>scores[key]=Math.max(0,Math.min(10,Number(data.get(`score_${key}`)||0))));
-      const payload={patient_id:data.get('patient_id'),entry_date:data.get('entry_date'),scores,flags:data.getAll('flags'),checks:data.getAll('checks'),dialysis_status:String(data.get('dialysis_status')||'')||null,swelling_level:String(data.get('swelling_level')||'')||null,weight_kg:data.get('weight_kg')===''?null:Number(data.get('weight_kg')),fluid_ml:data.get('fluid_ml')===''?null:Number(data.get('fluid_ml')),sleep_hours:data.get('sleep_hours')===''?null:Number(data.get('sleep_hours')),complaint:String(data.get('complaint')||''),updated_at:new Date().toISOString()};
+      let conditionData={},holistic={};try{conditionData=JSON.parse(String(data.get('condition_data')||'{}'));holistic=JSON.parse(String(data.get('holistic_assessment')||'{}'));if(!conditionData||Array.isArray(conditionData)||typeof conditionData!=='object'||!holistic||Array.isArray(holistic)||typeof holistic!=='object')throw new Error('Data parameter khusus dan holistik harus berupa objek JSON.')}catch(parseError){throw new Error('Format JSON parameter khusus / asesmen holistik tidak valid. Gunakan {} atau objek JSON.')}const payload={patient_id:data.get('patient_id'),entry_date:data.get('entry_date'),scores,flags:data.getAll('flags'),red_flag_note:String(data.get('red_flag_note')||''),checks:data.getAll('checks'),dialysis_status:String(data.get('dialysis_status')||'')||null,swelling_level:String(data.get('swelling_level')||'')||null,weight_kg:data.get('weight_kg')===''?null:Number(data.get('weight_kg')),fluid_ml:data.get('fluid_ml')===''?null:Number(data.get('fluid_ml')),sleep_hours:data.get('sleep_hours')===''?null:Number(data.get('sleep_hours')),complaint:String(data.get('complaint')||''),condition_data:conditionData,holistic_assessment:holistic,updated_at:new Date().toISOString()};
       const result=id?await supabaseClient.from('daily_entries').update(payload).eq('id',id):await supabaseClient.from('daily_entries').insert(payload);if(result.error)throw result.error;
     }); return;
   }
@@ -789,7 +823,7 @@ async function sgPreparePatientInvitation() {
     $('#loginAudienceNote').textContent='Email dan data dasar mengikuti undangan administrator. Kata sandi dibuat oleh pemilik akun.';
     $('#loginEmail').value=data.email||'';$('#loginEmail').readOnly=true;
     $('#regName').value=data.full_name||'';$('#regName').readOnly=true;
-    $('#regAge').value=data.age??'';$('#regGender').value=data.gender||'';$('#regMrn').value=data.medical_record_number||'';$('#regCare').value=data.care_status||'Belum ditentukan';
+    $('#regAge').value=data.age??'';$('#regGender').value=data.gender||'';$('#regMrn').value=data.medical_record_number||'';$('#regCare').value=data.care_status||'Belum ditentukan';$('#regCondition').value=data.primary_condition||'Belum ditentukan';$('#regComorbid').value=Array.isArray(data.comorbid_conditions)?data.comorbid_conditions.join(', '):'';
     $('#loginSubmit').innerHTML='Aktifkan akun <span aria-hidden="true">→</span>';
     const notice=document.createElement('div');notice.className='sg-invite-login-note';notice.textContent=`Undangan untuk ${data.full_name||'pasien'} · ${data.email||''}`;
     $('#loginTabs').insertAdjacentElement('afterend',notice);
