@@ -1,4 +1,4 @@
--- SiGinjal | Migrasi asesmen holistik dan dukungan multi-kondisi
+-- Dirawat | Migrasi asesmen holistik dan dukungan multi-kondisi
 -- Jalankan satu kali di Supabase SQL Editor setelah backup database.
 -- Tidak menghapus atau mengubah catatan ginjal lama.
 

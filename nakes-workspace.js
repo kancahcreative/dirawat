@@ -1,4 +1,4 @@
-/* SiGinjal — extended Nakes workspace. Uses the existing Supabase schema plus the
+/* Dirawat — extended Nakes workspace. Uses the existing Supabase schema plus the
    additive care-workspace tables documented in supabase-schema.sql. */
 'use strict';
 
@@ -82,7 +82,7 @@ function sxDownloadCsv(filename, headers, rows) {
   const a = document.createElement('a'); a.href=url; a.download=filename; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
   toast(`File ${filename} berhasil disiapkan.`);
 }
-function sxSafeFilePart(text) { return String(text||'siginjal').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,50)||'siginjal'; }
+function sxSafeFilePart(text) { return String(text||'dirawat').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,50)||'dirawat'; }
 
 /* Load all real service data. The additional relations are installed by the
    additive SQL section at the end of supabase-schema.sql. */
@@ -108,7 +108,7 @@ loadAdminData = async function(showToast = false) {
     Object.assign(sgAdminData,{profiles,invitations,visits,entries,supportNotes,communicationCards,careTeam,links,followups,attentionReviews,cardReviews,auditLogs,loaded:true});
     if (showToast) toast('Seluruh data pasien, layanan, tindak lanjut, dan aktivitas berhasil diperbarui.');
   } catch(error) {
-    console.error('SiGinjal workspace load failed:',error);
+    console.error('Dirawat workspace load failed:',error);
     sgAdminData.error = error.message || 'Data pusat perawatan gagal dimuat.';
     if (showToast) toast(`${sgAdminData.error} Pastikan SQL pembaruan sudah dijalankan.`,'error');
   } finally {
@@ -188,10 +188,10 @@ function sxRenderDashboard() {
   const followupsPanel=openFollowups.slice(0,6).map(f=>`<div class="sx-list-row"><div><b>${escapeHtml(f.title)}</b><span>${escapeHtml(sxPatientLabel(f.patient_id))} · ${escapeHtml(sxFollowupStatus(f.status))}</span></div><div class="sx-row-end"><b>${sgAdminDate(f.due_date)}</b><small>${escapeHtml(sxPerson(f.assigned_to)?.full_name||'Belum ditugaskan')}</small></div></div>`).join('')||sgAdminEmpty('Tidak ada tindak lanjut terbuka','Tugas follow-up yang dibuat akan muncul di sini.');
   const actions=`${sgAdminButton('refresh','Perbarui data','activity','quiet')} ${sgAdminButton('admin-pin','Verifikasi PIN','lock','primary')}`;
   return `${sgAdminConnectionNotice()}${sgAdminHead('Pusat perawatan','Ringkasan operasional','Pantau pasien, masukan harian, jadwal visit, perhatian, dan pekerjaan lanjutan dalam satu ruang kerja.',actions)}
-    <section class="sg-admin-welcome"><div><span class="sg-admin-kicker">SISTEM PENDAMPINGAN KESEHATAN</span><h2>Informasi layanan yang perlu ditindaklanjuti.</h2><p>Semua angka berasal dari rekam yang tersimpan. Buka detail pasien untuk melihat sumber dan riwayat lengkapnya.</p></div><div class="sg-admin-welcome-mark">${ico('activity')}</div><div class="sg-admin-welcome-foot"><span>${sgIsNakesUser()?'Tenaga kesehatan':'Administrator'}</span><b>${escapeHtml(currentUser?.name||'Pengguna')}</b></div></section>
+    <section class="sg-admin-welcome"><div><span class="sg-admin-kicker">DIRAWAT · PLATFORM PENDAMPINGAN KESEHATAN HOLISTIK</span><h2>Informasi layanan yang perlu ditindaklanjuti.</h2><p>Semua angka berasal dari rekam yang tersimpan. Buka detail pasien untuk melihat sumber dan riwayat lengkapnya.</p></div><div class="sg-admin-welcome-mark">${ico('activity')}</div><div class="sg-admin-welcome-foot"><span>${sgIsNakesUser()?'Tenaga kesehatan':'Administrator'}</span><b>${escapeHtml(currentUser?.name||'Pengguna')}</b></div></section>
     <section class="sg-admin-metrics sx-metrics">${sxMetricCard('Pasien aktif',active.length,`${patients.length-active.length} pasien diarsipkan`,'users')}${sxMetricCard('Tenaga kesehatan',nakes.length,'Akun Nakes aktif','stethoscope')}${sxMetricCard('Catatan hari ini',todayEntries.length,`${sgAdminData.entries.length} catatan tersimpan`,'clipboard')}${sxMetricCard('Visit terjadwal',scheduled.length,`${dueVisits.length} jadwal mendatang ditampilkan`,'calendar')}${sxMetricCard('Tanda perhatian',unreviewed.length,`${flagged.length-unreviewed.length} sudah ditinjau`,'alert')}${sxMetricCard('Tindak lanjut terbuka',openFollowups.length,`${sgAdminData.followups.filter(f=>f.status==='done').length} selesai`,'check') }</section>
     <div class="sg-admin-overview-grid sx-overview"><div class="sg-admin-panel"><div class="sg-admin-panel-head"><div><span class="eyebrow">Perlu ditinjau</span><h3>Catatan bertanda perhatian</h3><p>Tampilkan sesuai tanda yang dilaporkan pasien; ini bukan diagnosis atau triase otomatis.</p></div><button class="text-link" data-page="admin-monitoring">Semua catatan ${ico('chevron')}</button></div>${reviewsPanel}</div><div class="sg-admin-panel"><div class="sg-admin-panel-head"><div><span class="eyebrow">Agenda layanan</span><h3>Visit mendatang</h3><p>Jadwal dari seluruh pasien.</p></div><button class="text-link" data-page="admin-visits">Buka visit ${ico('chevron')}</button></div>${visitsPanel}</div></div>
-    <div class="sg-admin-lower-grid sx-lower"><div class="sg-admin-panel"><div class="sg-admin-panel-head"><div><span class="eyebrow">Input pasien</span><h3>Catatan terbaru</h3><p>Perubahan harian yang tersimpan di SiGinjal.</p></div><button class="text-link" data-page="admin-monitoring">Semua input ${ico('chevron')}</button></div>${entriesPanel}</div><div class="sg-admin-panel"><div class="sg-admin-panel-head"><div><span class="eyebrow">Koordinasi perawatan</span><h3>Tindak lanjut terbuka</h3><p>Daftar pekerjaan yang perlu diselesaikan.</p></div><button class="text-link" data-page="admin-followups">Kelola ${ico('chevron')}</button></div>${followupsPanel}</div></div>
+    <div class="sg-admin-lower-grid sx-lower"><div class="sg-admin-panel"><div class="sg-admin-panel-head"><div><span class="eyebrow">Input pasien</span><h3>Catatan terbaru</h3><p>Perubahan harian yang tersimpan di Dirawat.</p></div><button class="text-link" data-page="admin-monitoring">Semua input ${ico('chevron')}</button></div>${entriesPanel}</div><div class="sg-admin-panel"><div class="sg-admin-panel-head"><div><span class="eyebrow">Koordinasi perawatan</span><h3>Tindak lanjut terbuka</h3><p>Daftar pekerjaan yang perlu diselesaikan.</p></div><button class="text-link" data-page="admin-followups">Kelola ${ico('chevron')}</button></div>${followupsPanel}</div></div>
     ${sxPanel('Pasien terbaru','Pendaftaran','Lima profil pasien yang terakhir dibuat.',recentPatients.map(p=>`<div class="sx-list-row"><div><b>${escapeHtml(p.full_name||'Tanpa nama')}</b><span>${escapeHtml(p.email||'Email tidak tersedia')} · ${escapeHtml(p.medical_record_number||'No. RM belum diisi')}</span></div><div class="sx-row-end"><b>${sgAdminDate(p.created_at)}</b>${sgAdminButton('patient-view','Detail','info','quiet',`data-id="${p.id}"`)}</div></div>`).join('')||sgAdminEmpty('Belum ada pasien','Profil pasien akan muncul setelah pendaftaran.'),'')}
     <p class="footer-note">Tanda perhatian berasal dari pilihan pasien. Pastikan penilaian, tindak lanjut, dan keputusan klinis dilakukan oleh tenaga kesehatan sesuai prosedur layanan.</p>`;
 }
@@ -272,7 +272,7 @@ function sxRenderSupport() {
 
 function sxRenderEducation() {
   const blocks=[
-    {title:'Panduan menggunakan SiGinjal',desc:'Kenali alur pencatatan dan penggunaan informasi di website utama.',items:[['Mulai dari catatan harian','Catat gejala dan kondisi yang dirasakan tanpa menunggu semuanya terasa sempurna.'],['Pantau perubahan dari waktu ke waktu','Riwayat membantu menyusun informasi saat konsultasi. Grafik bukan pengganti penilaian klinis.'],['Gunakan panduan gejala','Buka bagian gejala yang relevan dan perhatikan kapan perlu meminta bantuan.'],['Libatkan orang terdekat','Keluarga dapat membantu mencatat informasi dan menyiapkan pertanyaan.']]},
+    {title:'Panduan menggunakan Dirawat',desc:'Kenali alur pencatatan dan penggunaan informasi di website utama.',items:[['Mulai dari catatan harian','Catat gejala dan kondisi yang dirasakan tanpa menunggu semuanya terasa sempurna.'],['Pantau perubahan dari waktu ke waktu','Riwayat membantu menyusun informasi saat konsultasi. Grafik bukan pengganti penilaian klinis.'],['Gunakan panduan gejala','Buka bagian gejala yang relevan dan perhatikan kapan perlu meminta bantuan.'],['Libatkan orang terdekat','Keluarga dapat membantu mencatat informasi dan menyiapkan pertanyaan.']]},
     {title:'Pendampingan',desc:'Dukungan praktis dan emosional untuk pasien dan keluarga.',items:[['Bicarakan kebutuhan pasien','Tanyakan apa yang paling dibutuhkan hari ini, lalu dengarkan tanpa terburu-buru menawarkan solusi.'],['Bagi tugas dengan jelas','Buat kesepakatan sederhana tentang jadwal, transportasi, obat, atau pencatatan.'],['Jaga waktu istirahat pendamping','Pendamping juga membutuhkan dukungan, waktu istirahat, dan tempat bercerita.'],['Bawa catatan ke kunjungan','Ringkasan gejala, pertanyaan, dan perubahan kondisi dapat membantu komunikasi dengan tim kesehatan.']]},
     {title:'Spiritual dan emosional',desc:'Ruang untuk merawat perasaan, harapan, nilai pribadi, serta hubungan dengan orang terdekat.',items:[['Hadir tanpa menghakimi','Beri ruang bagi pasien untuk bercerita, diam, berdoa, atau menyampaikan rasa takutnya.'],['Hormati keyakinan dan pilihan','Dukungan spiritual mengikuti nilai yang dipilih pasien, bukan dipaksakan oleh orang lain.'],['Cari teman berbicara','Orang tepercaya, konselor, rohaniawan, atau tenaga kesehatan dapat menjadi bagian dari dukungan.'],['Perhatikan beban emosi','Kesedihan dan kecemasan yang menetap layak mendapatkan dukungan profesional.']]},
     {title:'Pilihan perawatan',desc:'Informasi untuk menyiapkan percakapan mengenai pilihan perawatan bersama tim kesehatan.',items:[['Tanyakan tujuan perawatan','Diskusikan manfaat yang diharapkan, beban perawatan, dan hal yang paling penting bagi pasien.'],['Pahami pilihan secara individual','Pilihan terapi, obat, rehabilitasi, prosedur, dan perawatan suportif memiliki pertimbangan berbeda untuk setiap orang.'],['Bawa pertanyaan saat konsultasi','Minta penjelasan tentang gejala, aktivitas harian, dukungan keluarga, dan rencana tindak lanjut.'],['Libatkan pasien dalam keputusan','Keputusan sebaiknya mengikuti nilai, tujuan, kondisi, dan preferensi pasien dengan dukungan tim kesehatan.']]},
@@ -281,7 +281,7 @@ function sxRenderEducation() {
   ];
   return `${sgAdminConnectionNotice()}${sgAdminHead('Referensi layanan','Panduan & edukasi','Materi ini disalin dari bagian panduan, pendampingan, pilihan perawatan, spiritual, dan kenyamanan pada website utama. Baca sebagai bahan percakapan, bukan instruksi klinis personal.','')}
     <div class="sx-education-intro"><b>Gunakan materi sebagai referensi percakapan.</b><p>Informasi umum tidak menggantikan penilaian, diagnosis, atau keputusan perawatan dari tenaga kesehatan yang memahami kondisi pasien.</p></div>
-    <div class="sx-education-grid">${blocks.map((b,i)=>`<section class="sg-admin-panel sx-education-card"><div class="sx-edu-number">${String(i+1).padStart(2,'0')}</div><div class="eyebrow">Referensi SiGinjal</div><h3>${escapeHtml(b.title)}</h3><p>${escapeHtml(b.desc)}</p><div class="sx-edu-list">${b.items.map(([h,d])=>`<details><summary>${escapeHtml(h)}</summary><p>${escapeHtml(d)}</p></details>`).join('')}</div></section>`).join('')}</div>
+    <div class="sx-education-grid">${blocks.map((b,i)=>`<section class="sg-admin-panel sx-education-card"><div class="sx-edu-number">${String(i+1).padStart(2,'0')}</div><div class="eyebrow">Referensi Dirawat</div><h3>${escapeHtml(b.title)}</h3><p>${escapeHtml(b.desc)}</p><div class="sx-edu-list">${b.items.map(([h,d])=>`<details><summary>${escapeHtml(h)}</summary><p>${escapeHtml(d)}</p></details>`).join('')}</div></section>`).join('')}</div>
     <div class="info-callout section-space">Informasi kontak fasilitas, tim perawatan sesuai kondisi, dan jam layanan pada website utama belum diisi. Dashboard tidak menampilkan nomor kontak yang belum diverifikasi.</div>`;
 }
 
@@ -352,7 +352,7 @@ function sxRenderReports() {
       <div class="sg-admin-table-foot">Catatan: pengaturan kop disimpan pada browser/perangkat ini, bukan pada database. Gunakan identitas resmi fasilitas dan pastikan pengesahan mengikuti kebijakan rumah sakit.</div>
     </section>
     <div class="sx-report-intro"><b>Ekspor laporan PDF.</b><p>PDF disusun dengan nomor dokumen otomatis, tanggal terbit, periode data, ringkasan administratif, tabel rincian, serta tempat tanda tangan. Pada dialog cetak, pilih <b>Save as PDF / Simpan sebagai PDF</b>. Data pasien bersifat rahasia; distribusikan sesuai kewenangan.</p></div>
-    <div class="sx-report-grid">${reports.map(([key,title,desc,icon])=>`<article class="sg-admin-panel sx-report-card"><div class="stat-icon">${ico(icon)}</div><span class="eyebrow">Laporan SiGinjal</span><h3>${escapeHtml(title)}</h3><p>${escapeHtml(desc)}</p><div class="sx-report-actions">${sgAdminButton('report-export','Unduh CSV','download','quiet',`data-report="${key}"`)}${sgAdminButton('report-print','Ekspor PDF','file','primary',`data-report="${key}"`)}</div></article>`).join('')}</div>
+    <div class="sx-report-grid">${reports.map(([key,title,desc,icon])=>`<article class="sg-admin-panel sx-report-card"><div class="stat-icon">${ico(icon)}</div><span class="eyebrow">Laporan Dirawat</span><h3>${escapeHtml(title)}</h3><p>${escapeHtml(desc)}</p><div class="sx-report-actions">${sgAdminButton('report-export','Unduh CSV','download','quiet',`data-report="${key}"`)}${sgAdminButton('report-print','Ekspor PDF','file','primary',`data-report="${key}"`)}</div></article>`).join('')}</div>
     <section class="sg-admin-panel sg-admin-section-gap"><div class="sg-admin-panel-head"><div><span class="eyebrow">Kelengkapan data</span><h3>Jumlah rekam yang tersedia</h3><p>Jumlah dihitung dari hasil pemuatan database saat ini.</p></div></div><div class="sg-admin-list-summary"><div><b>${sgAdminData.profiles.filter(p=>p.role==='patient').length}</b><span>Pasien</span></div><div><b>${sgAdminData.entries.length}</b><span>Catatan harian</span></div><div><b>${sgAdminData.visits.length}</b><span>Visit</span></div><div><b>${sgAdminData.communicationCards.length}</b><span>Kartu komunikasi</span></div></div></section>`;
 }
 
@@ -416,10 +416,10 @@ function sxReportData(type) {
 }
 function sxExportReport(type) {
   const data=sxReportData(type); if(!data){toast('Jenis laporan tidak dikenal.','error');return;}
-  sxDownloadCsv(`siginjal-${type}-${today()}.csv`,data.headers,data.rows);
+  sxDownloadCsv(`dirawat-${type}-${today()}.csv`,data.headers,data.rows);
 }
 function sxReportTypeTitle(type) {
-  return ({patients:'Direktori Pasien',entries:'Catatan Harian dan Asesmen Holistik',visits:'Pemeriksaan dan Hasil Visit',cards:'Kartu Komunikasi Pasien',support:'Catatan Pendampingan Pasien',accounts:'Direktori Akun Pengguna',followups:'Tindak Lanjut Layanan',audit:'Audit Aktivitas Sistem'})[type]||'Laporan SiGinjal';
+  return ({patients:'Direktori Pasien',entries:'Catatan Harian dan Asesmen Holistik',visits:'Pemeriksaan dan Hasil Visit',cards:'Kartu Komunikasi Pasien',support:'Catatan Pendampingan Pasien',accounts:'Direktori Akun Pengguna',followups:'Tindak Lanjut Layanan',audit:'Audit Aktivitas Sistem'})[type]||'Laporan Dirawat';
 }
 function sxReportCell(value, header='') {
   if(value===null||value===undefined||value==='')return '—';
@@ -457,16 +457,16 @@ function sxReportSummary(type) {
 }
 function sxReportPurpose(type, count) {
   const purposes={
-    patients:'Dokumen ini menyajikan direktori pasien beserta identitas administratif dan status akun yang tercatat pada SiGinjal.',
+    patients:'Dokumen ini menyajikan direktori pasien beserta identitas administratif dan status akun yang tercatat pada Dirawat.',
     entries:'Dokumen ini merangkum catatan harian, skala gejala, tanda bahaya yang dilaporkan, parameter khusus kondisi, dan asesmen holistik sebagaimana tercatat. Ringkasan ini bukan penilaian klinis otomatis.',
     visits:'Dokumen ini merangkum jadwal, status, hasil pemeriksaan, tanda vital, dan tindak lanjut visit yang telah dicatat pada sistem.',
     cards:'Dokumen ini merangkum komunikasi pasien yang berisi keluhan utama, pertanyaan, dukungan yang dibutuhkan, serta status pembahasan oleh petugas.',
     support:'Dokumen ini menghimpun catatan pendampingan yang tercatat berdasarkan kategori dukungan praktis, spiritual/emosional, pilihan perawatan, dan perawatan berfokus kenyamanan.',
-    accounts:'Dokumen ini menyajikan daftar akun pengguna dan statusnya untuk keperluan administrasi akses SiGinjal.',
+    accounts:'Dokumen ini menyajikan daftar akun pengguna dan statusnya untuk keperluan administrasi akses Dirawat.',
     followups:'Dokumen ini menyajikan daftar pekerjaan tindak lanjut, tanggal tenggat, penanggung jawab, serta status penyelesaian yang tercatat.',
     audit:'Dokumen ini menyajikan jejak aktivitas yang terekam pada audit sistem. Log ini mencatat jenis operasi dan nama kolom yang berubah, bukan nilai klinis sebelum atau sesudah perubahan.'
   };
-  return `${purposes[type]||'Dokumen ini menyajikan data yang tercatat pada sistem SiGinjal.'} Jumlah rekam yang disertakan dalam dokumen ini adalah ${count} baris.`;
+  return `${purposes[type]||'Dokumen ini menyajikan data yang tercatat pada sistem Dirawat.'} Jumlah rekam yang disertakan dalam dokumen ini adalah ${count} baris.`;
 }
 function sxPrintReport(type) {
   const data=sxReportData(type); if(!data){toast('Jenis laporan tidak dikenal.','error');return;}
@@ -474,8 +474,8 @@ function sxPrintReport(type) {
   const identity=sxGetReportIdentity();
   const title=sxReportTypeTitle(type);
   const now=new Date();
-  const documentNumber=`SGN/${String(type).toUpperCase()}/${now.getFullYear()}${String(now.getMonth()+1).padStart(2,'0')}${String(now.getDate()).padStart(2,'0')}/${String(now.getHours()).padStart(2,'0')}${String(now.getMinutes()).padStart(2,'0')}${String(now.getSeconds()).padStart(2,'0')}`;
-  const author=cloudProfile?.full_name||currentUser?.name||'Petugas SiGinjal';
+  const documentNumber=`DRW/${String(type).toUpperCase()}/${now.getFullYear()}${String(now.getMonth()+1).padStart(2,'0')}${String(now.getDate()).padStart(2,'0')}/${String(now.getHours()).padStart(2,'0')}${String(now.getMinutes()).padStart(2,'0')}${String(now.getSeconds()).padStart(2,'0')}`;
+  const author=cloudProfile?.full_name||currentUser?.name||'Petugas Dirawat';
   const role=sgIsAdminUser()?'Administrator':'Tenaga Kesehatan';
   const summary=sxReportSummary(type);
   const summaryMarkup=summary.map(([label,value])=>`<div class="summary-item"><span>${escapeHtml(label)}</span><b>${escapeHtml(value)}</b></div>`).join('');
@@ -486,7 +486,7 @@ function sxPrintReport(type) {
   const address=identity.address||'Alamat fasilitas kesehatan belum diatur';
   const contact=[identity.phone,identity.email].filter(Boolean).join('  |  ')||'Telepon / email fasilitas belum diatur';
   win.document.open();
-  win.document.write(`<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)} · SiGinjal</title><style>
+  win.document.write(`<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)} · Dirawat</title><style>
     *{box-sizing:border-box}html,body{margin:0;padding:0;color:#172e2b;font-family:Arial,Helvetica,sans-serif;font-size:10pt;line-height:1.45;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     @page{size:A4 landscape;margin:14mm 12mm 15mm}
     body{padding:0 0 18mm}.letterhead{display:grid;grid-template-columns:60px 1fr;gap:13px;align-items:center;padding:0 0 12px;border-bottom:3px double #1f514a;margin-bottom:18px}.logo{width:56px;height:56px;border:2px solid #1f514a;color:#1f514a;display:grid;place-items:center;font-size:17px;font-weight:800;letter-spacing:-1px}.facility{text-align:center}.facility h1{margin:0 0 3px;font-size:18px;letter-spacing:.04em;text-transform:uppercase}.facility .address,.facility .contact{font-size:9px;color:#455d57;margin:1px 0}.system-tag{font-size:8px;font-weight:bold;letter-spacing:.13em;color:#52756d;text-transform:uppercase;margin-bottom:3px}
@@ -494,17 +494,17 @@ function sxPrintReport(type) {
     @media screen{body{padding:14mm;background:#f0f3f0}.paper{background:#fff;max-width:1100px;margin:auto;padding:17mm 15mm;box-shadow:0 8px 35px #1a33251a}.page-footer{position:static;margin-top:24px}.toolbar{max-width:1100px;margin:0 auto 12px;text-align:right}.toolbar button{border:0;background:#174f4a;color:white;border-radius:7px;padding:9px 14px;font-weight:bold;cursor:pointer}}
     @media print{.toolbar{display:none}.paper{padding:0}.page-footer{position:fixed}.data-table{font-size:7.4px}}
     </style></head><body><div class="toolbar"><button onclick="window.print()">Cetak / Simpan sebagai PDF</button></div><main class="paper">
-    <header class="letterhead"><div class="logo">SG</div><div class="facility"><div class="system-tag">SiGinjal · Sistem Pendampingan Kesehatan</div><h1>${escapeHtml(facility)}</h1><p class="address">${escapeHtml(address)}</p><p class="contact">${escapeHtml(contact)}</p></div></header>
+    <header class="letterhead"><div class="logo">DR</div><div class="facility"><div class="system-tag">Dirawat · Pendampingan Kesehatan Holistik</div><h1>${escapeHtml(facility)}</h1><p class="address">${escapeHtml(address)}</p><p class="contact">${escapeHtml(contact)}</p></div></header>
     ${identity.facilityName?'':'<p class="kop-warning">KOP FASILITAS BELUM DIATUR — lengkapi identitas fasilitas pada halaman Laporan sebelum dokumen digunakan secara resmi.</p>'}
     <div class="document-title"><h2>Laporan ${escapeHtml(title)}</h2><div class="confidential">Dokumen internal · Informasi pasien bersifat rahasia</div></div>
-    <table class="doc-meta"><tbody><tr><td>Nomor dokumen</td><td>: ${escapeHtml(documentNumber)}</td><td>Tanggal diterbitkan</td><td>: ${escapeHtml(now.toLocaleString('id-ID',{dateStyle:'long',timeStyle:'short'}))}</td></tr><tr><td>Periode data</td><td>: ${escapeHtml(sxReportRange(type,data.rows))}</td><td>Disusun oleh</td><td>: ${escapeHtml(author)} (${escapeHtml(role)})</td></tr><tr><td>Sumber data</td><td colspan="3">: Database SiGinjal · data yang dapat diakses oleh akun aktif saat dokumen dibuat</td></tr></tbody></table>
+    <table class="doc-meta"><tbody><tr><td>Nomor dokumen</td><td>: ${escapeHtml(documentNumber)}</td><td>Tanggal diterbitkan</td><td>: ${escapeHtml(now.toLocaleString('id-ID',{dateStyle:'long',timeStyle:'short'}))}</td></tr><tr><td>Periode data</td><td>: ${escapeHtml(sxReportRange(type,data.rows))}</td><td>Disusun oleh</td><td>: ${escapeHtml(author)} (${escapeHtml(role)})</td></tr><tr><td>Sumber data</td><td colspan="3">: Database Dirawat · data yang dapat diakses oleh akun aktif saat dokumen dibuat</td></tr></tbody></table>
     <section class="section"><h3>I. Maksud dan cakupan laporan</h3><p class="purpose">${escapeHtml(sxReportPurpose(type,data.rows.length))}</p></section>
     <section class="section"><h3>II. Ringkasan data</h3><div class="summary-grid">${summaryMarkup}</div></section>
     <section class="section"><h3>III. Rincian data</h3>${table}</section>
     <section class="section"><h3>IV. Catatan dan pengesahan</h3><p class="purpose">Dokumen ini dihasilkan berdasarkan data yang tersimpan pada sistem pada waktu penerbitan. Informasi yang kosong ditampilkan sebagai tanda belum tersedia dan tidak ditafsirkan sebagai kondisi klinis. Penilaian, keputusan, dan tindak lanjut medis tetap menjadi kewenangan tenaga kesehatan yang berwenang.</p>
     <div class="sign-grid"><div class="sign-box"><div class="sign-title">Disusun oleh,</div><div class="sign-space"></div><div class="sign-name">${escapeHtml(author)}</div><div class="sign-role">${escapeHtml(role)}</div></div><div class="sign-box"><div class="sign-title">Mengetahui / Menyetujui,</div><div class="sign-space"></div><div class="sign-name">Nama dan tanda tangan pejabat berwenang</div><div class="sign-role">Jabatan / unit kerja</div></div></div></section>
-    <p class="document-note">SiGinjal — Sistem Pendampingan Kesehatan. Dokumen ini berisi data pribadi dan/atau informasi kesehatan. Penggunaan, pencetakan, penyimpanan, dan distribusi wajib mengikuti kebijakan kerahasiaan serta tata kelola rekam medis fasilitas kesehatan.</p>
-    </main><footer class="page-footer"><span>Nomor: ${escapeHtml(documentNumber)}</span><span>SiGinjal · Dokumen internal dan rahasia</span></footer><script>window.addEventListener('load',()=>setTimeout(()=>window.print(),350));<\/script></body></html>`);
+    <p class="document-note">Dirawat — Platform Pendampingan Kesehatan Holistik. Dokumen ini berisi data pribadi dan/atau informasi kesehatan. Penggunaan, pencetakan, penyimpanan, dan distribusi wajib mengikuti kebijakan kerahasiaan serta tata kelola rekam medis fasilitas kesehatan.</p>
+    </main><footer class="page-footer"><span>Nomor: ${escapeHtml(documentNumber)}</span><span>Dirawat · Dokumen internal dan rahasia</span></footer><script>window.addEventListener('load',()=>setTimeout(()=>window.print(),350));<\/script></body></html>`);
   win.document.close();
   toast('Laporan siap. Pada dialog cetak, pilih “Simpan sebagai PDF”.');
 }

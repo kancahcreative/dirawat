@@ -9,7 +9,7 @@ File `scripts/provision-rosa-patient.mjs` menyiapkan akun Supabase Auth jika bel
 - **Secret/service-role key** hanya untuk proses admin lokal ini. Jangan tempel di `config.js`, jangan commit ke Git, dan jangan kirim lewat chat.
 
 ## Cara menjalankan di Windows PowerShell
-1. Ekstrak folder SiGinjal.
+1. Ekstrak folder Dirawat.
 2. Buka PowerShell pada folder itu.
 3. Jalankan:
 

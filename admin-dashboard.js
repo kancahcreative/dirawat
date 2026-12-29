@@ -1,4 +1,4 @@
-/* SiGinjal Admin — operational dashboard built on the existing Supabase schema. */
+/* Dirawat Admin — operational dashboard built on the existing Supabase schema. */
 'use strict';
 
 const sgBaseSetupNav = setupNav;
@@ -13,7 +13,7 @@ normalizeProfile = function(profile, email = '') {
 };
 
 Object.assign(pageMeta, {
-  'admin-dashboard': ['Ringkasan layanan', 'Ikhtisar aktivitas dan data SiGinjal'],
+  'admin-dashboard': ['Ringkasan layanan', 'Ikhtisar aktivitas dan data Dirawat'],
   'admin-patients': ['Data pasien', 'Profil pasien dan undangan pendaftaran'],
   'admin-visits': ['Pemeriksaan & visit', 'Jadwal, hasil pemeriksaan, dan tindak lanjut'],
   'admin-monitoring': ['Catatan harian', 'Rekam pemantauan gejala, kondisi khusus, dan asesmen holistik'],
@@ -122,7 +122,7 @@ async function loadAdminData(showToast = false) {
     Object.assign(sgAdminData, { profiles, invitations, visits, entries, supportNotes, communicationCards, careTeam, links, loaded: true });
     if (showToast) toast('Seluruh data layanan berhasil diperbarui dari Supabase.');
   } catch (error) {
-    console.error('SiGinjal admin data load failed:', error);
+    console.error('Dirawat admin data load failed:', error);
     sgAdminData.error = error.message || 'Data admin gagal dimuat.';
     if (showToast) toast(sgAdminData.error, 'error');
   } finally {
@@ -214,7 +214,7 @@ function renderAdminDashboard() {
 
   return `${sgAdminConnectionNotice()}
     ${sgAdminHead(sgIsNakesUser() ? 'Pusat perawatan' : 'Pusat administrasi', sgIsNakesUser() ? 'Ringkasan perawatan' : 'Ringkasan layanan', 'Pantau seluruh data pasien, input harian, pemeriksaan, dan koordinasi pendampingan dari satu tempat.', adminActions)}
-    <section class="sg-admin-welcome"><div><span class="sg-admin-kicker">SISTEM PENDAMPINGAN KESEHATAN</span><h2>Seluruh data pasien, dalam satu pusat kerja.</h2><p>Telusuri semua pasien dan seluruh input yang tersimpan di SiGinjal, lalu lanjutkan ke pemeriksaan atau pendampingan tanpa berpindah akun.</p></div><div class="sg-admin-welcome-mark">${ico('activity')}</div><div class="sg-admin-welcome-foot"><span>${sgIsNakesUser() ? 'Tenaga kesehatan' : 'Administrator'}</span><b>${escapeHtml(currentUser.name || 'Pengguna')}</b></div></section>
+    <section class="sg-admin-welcome"><div><span class="sg-admin-kicker">DIRAWAT · PLATFORM PENDAMPINGAN KESEHATAN HOLISTIK</span><h2>Seluruh data pasien, dalam satu pusat kerja.</h2><p>Telusuri semua pasien dan seluruh input yang tersimpan di Dirawat, lalu lanjutkan ke pemeriksaan atau pendampingan tanpa berpindah akun.</p></div><div class="sg-admin-welcome-mark">${ico('activity')}</div><div class="sg-admin-welcome-foot"><span>${sgIsNakesUser() ? 'Tenaga kesehatan' : 'Administrator'}</span><b>${escapeHtml(currentUser.name || 'Pengguna')}</b></div></section>
     <section class="sg-admin-metrics">
       ${sgAdminMetric('users','Pasien aktif',activePatients.length,`${patients.length-activePatients.length} pasien diarsipkan`)}
       ${sgAdminMetric('stethoscope','Tenaga kesehatan',nakes.length,'Akun nakes aktif')}
@@ -519,7 +519,7 @@ async function sgAdminSavePatientProfile(form, button) {
     if (sgIsStaffUser()) renderPage();
     toast(`Nama dan data ${merged.full_name || 'pasien'} berhasil disimpan.`);
   } catch (error) {
-    console.error('SiGinjal patient profile save failed:', error);
+    console.error('Dirawat patient profile save failed:', error);
     toast(error.message || 'Data pasien gagal disimpan. Sesi Nakes tidak dihapus; periksa izin database dan PIN.', 'error');
   } finally {
     if (button.isConnected) {
@@ -654,7 +654,7 @@ async function sgAdminSave(form, handler) {
     toast('Perubahan berhasil disimpan ke Supabase.');
   }
   catch(error) {
-    console.error('SiGinjal admin save failed:',error);
+    console.error('Dirawat admin save failed:',error);
     toast(error.message||'Perubahan gagal disimpan. Sesi login tetap dipertahankan; periksa koneksi dan izin database.','error');
     if(button)button.disabled=false;
   }
@@ -701,7 +701,7 @@ async function sgAdminEnsureStaffSession() {
     cloudReady=true;
     return true;
   } catch(error) {
-    console.error('SiGinjal staff session check failed:',error);
+    console.error('Dirawat staff session check failed:',error);
     toast(error.message||'Sesi belum dapat diverifikasi. Tidak ada data yang diubah.','error');
     return false;
   }
@@ -819,7 +819,7 @@ async function sgPreparePatientInvitation() {
     $$('[data-login-tab]').forEach(b=>b.classList.toggle('active',b.dataset.loginTab==='register'));
     $('#loginTabs').classList.remove('hide');$('#registerFields').classList.remove('hide');
     $('#loginHeading').textContent='Selesaikan pendaftaran pasien';
-    $('#loginSubtitle').textContent='Undangan sudah disiapkan administrator. Buat kata sandi untuk mengaktifkan akun SiGinjal.';
+    $('#loginSubtitle').textContent='Undangan sudah disiapkan administrator. Buat kata sandi untuk mengaktifkan akun Dirawat.';
     $('#loginAudienceNote').textContent='Email dan data dasar mengikuti undangan administrator. Kata sandi dibuat oleh pemilik akun.';
     $('#loginEmail').value=data.email||'';$('#loginEmail').readOnly=true;
     $('#regName').value=data.full_name||'';$('#regName').readOnly=true;
@@ -846,7 +846,7 @@ initializeCloudSession=async function(session) {
   if(cloudProfile && cloudProfile.is_active===false) {
     await supabaseClient.auth.signOut();
     cloudReady=false;cloudSessionUser=null;cloudProfile=null;cloudActivePatientId=null;cloudActivePatientProfile=null;cloudPatientList=[];
-    throw new Error('Akun ini sedang diarsipkan. Hubungi administrator SiGinjal untuk bantuan.');
+    throw new Error('Akun ini sedang diarsipkan. Hubungi administrator Dirawat untuk bantuan.');
   }
   return result;
 };

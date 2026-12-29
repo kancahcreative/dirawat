@@ -1,4 +1,4 @@
-# SiGinjal — Sistem Pendampingan Kesehatan
+# Dirawat — Platform Pendampingan Kesehatan Holistik
 
 Website ini menggunakan Supabase sebagai sumber data akun, profil pasien, catatan harian, jadwal dan hasil visit, catatan pendampingan, serta kartu komunikasi. Tidak ada akun pasien, nama pasien, hasil visit, atau catatan harian contoh yang dibuat otomatis di browser. Konten edukasi dan label navigasi tetap merupakan konten aplikasi, sedangkan data yang diisi pengguna dibaca/ditulis ke Supabase.
 
@@ -11,7 +11,7 @@ Website ini menggunakan Supabase sebagai sumber data akun, profil pasien, catata
 5. Masukkan kedua nilai ke `config.js`:
 
    ```js
-   window.SI_GINJAL_CONFIG = {
+   window.DIRAWAT_CONFIG = {
      url: "https://PROJECT_REF.supabase.co",
      publishableKey: "sb_publishable_KEY_KAMU"
    };
@@ -153,7 +153,7 @@ Pembaruan ini memperluas dashboard tenaga kesehatan menjadi 14 modul kerja dan m
 5. **Pemeriksaan & visit** — jadwal, tanda vital, hasil dan tindak lanjut pemeriksaan.
 6. **Kartu komunikasi** — isi kartu pasien dan status apakah sudah dibahas.
 7. **Catatan pendampingan** — catatan dukungan pasien dan keluarga.
-8. **Panduan & edukasi** — bahan edukasi SiGinjal yang relevan untuk pasien dan pendamping.
+8. **Panduan & edukasi** — bahan edukasi Dirawat yang relevan untuk pasien dan pendamping.
 9. **Akun pengguna** — direktori pasien, Nakes dan keluarga, email login, UUID, role, status, undangan dan tautan reset password.
 10. **Penugasan & relasi** — penanggung jawab Nakes dan relasi akun keluarga.
 11. **Tindak lanjut** — tugas, tenggat, penanggung jawab, dan status pekerjaan.
@@ -164,7 +164,7 @@ Pembaruan ini memperluas dashboard tenaga kesehatan menjadi 14 modul kerja dan m
 ### Penerapan pembaruan
 
 1. Cadangkan project dan database sebelum deploy.
-2. Ganti file project dengan isi folder `siginjal-main` dari ZIP pembaruan. File `nakes-workspace.js` harus ikut di-deploy dan dipanggil setelah `admin-dashboard.js` dari `index.html`.
+2. Ganti file project dengan isi folder `dirawat` dari ZIP pembaruan. File `nakes-workspace.js` harus ikut di-deploy dan dipanggil setelah `admin-dashboard.js` dari `index.html`.
 3. Buka **Supabase → SQL Editor**, lalu jalankan file `supabase-schema.sql` versi pembaruan secara utuh. Bagian **PUSAT NAKES LENGKAP** di akhir file bersifat additive dan memakai `IF NOT EXISTS` / `DROP ... IF EXISTS` untuk objek yang dikelolanya. Tetap lakukan backup terlebih dahulu dan periksa hasil eksekusi SQL.
 4. Jalankan `nakes-pin-session-migration.sql` satu kali di Supabase SQL Editor (atau gunakan versi terbaru `patient-profile-save-fix.sql` yang sudah memuat migrasi ini). Migrasi mengikat grant PIN ke `session_id` Supabase, sehingga verifikasi tidak kedaluwarsa setelah 10 menit dan tetap aktif setelah refresh.
 5. Pastikan akun Nakes aktif dan memiliki PIN. PIN dapat dibuat atau diubah dari **Nakes → Profil & keamanan**. PIN harus 6–12 angka; saat mengganti PIN yang sudah ada, PIN lama wajib dimasukkan.
@@ -214,7 +214,7 @@ Jalankan ulang file `patient-profile-save-fix.sql` di Supabase SQL Editor untuk 
 
 ## Revisi lintas kondisi dan asesmen holistik (29 Desember 2026)
 
-Pembaruan ini mempertahankan nama produk SiGinjal dan data historisnya, tetapi memperluas isi aplikasi menjadi sistem pendampingan untuk berbagai kondisi kesehatan, bukan hanya penyakit ginjal.
+Pembaruan ini menggunakan **Dirawat** sebagai identitas utama platform pendampingan kesehatan holistik untuk berbagai kondisi kesehatan. Modul dan data ginjal tetap dipertahankan sebagai bagian dari pemantauan khusus sesuai diagnosis pasien, bukan sebagai identitas seluruh aplikasi.
 
 ### Perubahan yang diterapkan
 
@@ -235,6 +235,6 @@ Pembaruan ini mempertahankan nama produk SiGinjal dan data historisnya, tetapi m
 
 ### Catatan cakupan
 
-Nama produk **SiGinjal** tetap dipertahankan pada versi ini agar identitas dan tautan lama tidak berubah; subjudul dan isi layanan sudah digeneralisasi menjadi sistem pendampingan kesehatan lintas kondisi. Jika pemilik proyek memutuskan nama produk juga harus berubah agar tidak terdengar khusus ginjal, perubahan merek perlu dilakukan terpisah dan serentak pada logo, domain, email, kop laporan, serta konfigurasi. Bila keputusan produk mengharuskan rebranding nama produk juga, itu merupakan pekerjaan identitas terpisah agar nama, logo, domain, email, dan konfigurasi dapat diselaraskan.
+Identitas produk pada antarmuka, judul browser, favicon, panduan, dashboard, ekspor CSV, dan kop PDF telah diperbarui menjadi **Dirawat — Platform Pendampingan Kesehatan Holistik**. Nama variabel konfigurasi lama `SI_GINJAL_CONFIG` tetap disediakan sebagai alias kompatibilitas, sedangkan konfigurasi baru menggunakan `DIRAWAT_CONFIG`. Kunci localStorage `siginjal_report_identity_v1` sengaja dipertahankan supaya identitas kop fasilitas yang sebelumnya sudah diatur pada browser tidak hilang. Nama domain, alamat email, dan URL deployment tidak diubah oleh paket ini; pemilik project dapat menyesuaikannya secara terpisah.
 
 Paket sudah diperiksa secara statis untuk sintaks JavaScript dan konsistensi file. Fungsi SQL, RLS, dan alur penyimpanan tetap harus diuji di project Supabase tujuan sebelum digunakan untuk data pasien aktif.

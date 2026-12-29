@@ -1,4 +1,4 @@
--- SiGinjal hotfix: save patient profile from Nakes/Admin workspace without a direct client UPDATE.
+-- Dirawat hotfix: save patient profile from Nakes/Admin workspace without a direct client UPDATE.
 -- Run once in Supabase SQL Editor. This function only updates patient profile fields and
 -- requires an active staff role plus a valid server-side PIN grant.
 create or replace function public.update_patient_profile_from_workspace(
@@ -113,7 +113,7 @@ revoke all on function public.update_my_profile(text,integer,text,text) from pub
 grant execute on function public.update_my_profile(text,integer,text,text) to authenticated;
 
 
--- SiGinjal: PIN Nakes satu kali per sesi login Supabase.
+-- Dirawat: PIN Nakes satu kali per sesi login Supabase.
 -- Jalankan SEKALI di Supabase SQL Editor setelah backup database.
 -- Otorisasi tidak berakhir setelah 10 menit dan tetap berlaku setelah refresh.
 -- Sesi login baru (session_id berbeda) wajib diverifikasi kembali.

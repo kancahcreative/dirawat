@@ -1,4 +1,4 @@
--- SiGinjal: tetapkan Rosa Rahmania sebagai nakes untuk tepat satu pasien.
+-- Dirawat: tetapkan Rosa Rahmania sebagai nakes untuk tepat satu pasien.
 -- Jalankan setelah akun ROSA dan pasien sudah ada di Supabase Authentication > Users.
 -- Ganti dua email di bawah. Login tetap menggunakan email dan password Supabase Auth.
 

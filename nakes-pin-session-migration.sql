@@ -1,4 +1,4 @@
--- SiGinjal: PIN Nakes satu kali per sesi login Supabase.
+-- Dirawat: PIN Nakes satu kali per sesi login Supabase.
 -- Jalankan SEKALI di Supabase SQL Editor setelah backup database.
 -- Otorisasi tidak berakhir setelah 10 menit dan tetap berlaku setelah refresh.
 -- Sesi login baru (session_id berbeda) wajib diverifikasi kembali.

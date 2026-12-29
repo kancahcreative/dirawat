@@ -1,4 +1,4 @@
--- SiGinjal | Supabase schema
+-- Dirawat | Supabase schema
 -- Jalankan di Supabase Dashboard > SQL Editor sebagai project owner.
 -- Aturan ini mengasumsikan akun nakes diberi role dan assignment oleh administrator.
 
@@ -886,7 +886,7 @@ create trigger care_audit_attention_reviews after insert or update or delete on 
 drop trigger if exists care_audit_card_reviews on public.communication_card_reviews;
 create trigger care_audit_card_reviews after insert or update or delete on public.communication_card_reviews for each row execute procedure public.log_care_audit_change();
 
--- SiGinjal hotfix: save patient profile from Nakes/Admin workspace without a direct client UPDATE.
+-- Dirawat hotfix: save patient profile from Nakes/Admin workspace without a direct client UPDATE.
 -- Run once in Supabase SQL Editor. This function only updates patient profile fields and
 -- requires an active staff role plus a valid server-side PIN grant.
 create or replace function public.update_patient_profile_from_workspace(
@@ -970,7 +970,7 @@ revoke all on function public.update_patient_profile_from_workspace(uuid,text,in
 grant execute on function public.update_patient_profile_from_workspace(uuid,text,integer,text,text,text,numeric,integer,text) to authenticated;
 
 
--- SiGinjal generalized condition profile: primary diagnosis and comorbidities are
+-- Dirawat generalized condition profile: primary diagnosis and comorbidities are
 -- maintained separately so that one patient may have multiple concurrent conditions.
 create or replace function public.update_patient_conditions_from_workspace(
   p_patient_id uuid,
